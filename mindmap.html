@@ -1,0 +1,472 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI智能面试官平台 - 项目思维导图</title>
+    <script src="https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        body {
+            font-family: 'Microsoft YaHei', 'PingFang SC', sans-serif;
+            background: linear-gradient(135deg, #0c0e1a 0%, #1a1c2e 50%, #0c0e1a 100%);
+            min-height: 100vh;
+            color: #e0e0e0;
+            overflow-x: hidden;
+        }
+        .header {
+            text-align: center;
+            padding: 30px 20px 10px;
+        }
+        .header h1 {
+            font-size: 2.2em;
+            background: linear-gradient(90deg, #60a5fa, #a78bfa, #f472b6);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+            margin-bottom: 8px;
+        }
+        .header p {
+            color: #8892b0;
+            font-size: 1em;
+        }
+        .tabs {
+            display: flex;
+            justify-content: center;
+            gap: 12px;
+            padding: 20px;
+            flex-wrap: wrap;
+        }
+        .tab-btn {
+            padding: 10px 24px;
+            border: 1px solid rgba(96, 165, 250, 0.3);
+            background: rgba(96, 165, 250, 0.08);
+            color: #60a5fa;
+            border-radius: 20px;
+            cursor: pointer;
+            font-size: 0.95em;
+            transition: all 0.3s;
+        }
+        .tab-btn:hover {
+            background: rgba(96, 165, 250, 0.2);
+            border-color: rgba(96, 165, 250, 0.6);
+        }
+        .tab-btn.active {
+            background: linear-gradient(135deg, #3b82f6, #8b5cf6);
+            color: #fff;
+            border-color: transparent;
+            box-shadow: 0 4px 15px rgba(59, 130, 246, 0.3);
+        }
+        .mindmap-container {
+            max-width: 1400px;
+            margin: 0 auto;
+            padding: 10px 20px 40px;
+        }
+        .mindmap-section {
+            display: none;
+            background: rgba(255, 255, 255, 0.03);
+            border: 1px solid rgba(255, 255, 255, 0.06);
+            border-radius: 16px;
+            padding: 30px 20px;
+            overflow-x: auto;
+        }
+        .mindmap-section.active {
+            display: block;
+        }
+        .mindmap-section h2 {
+            text-align: center;
+            margin-bottom: 20px;
+            font-size: 1.3em;
+            color: #a78bfa;
+        }
+        .mermaid {
+            display: flex;
+            justify-content: center;
+        }
+        .legend {
+            max-width: 1400px;
+            margin: 0 auto 40px;
+            padding: 0 20px;
+        }
+        .legend-card {
+            background: rgba(255, 255, 255, 0.03);
+            border: 1px solid rgba(255, 255, 255, 0.06);
+            border-radius: 16px;
+            padding: 24px;
+        }
+        .legend-card h3 {
+            color: #60a5fa;
+            margin-bottom: 16px;
+            font-size: 1.1em;
+        }
+        .legend-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+            gap: 12px;
+        }
+        .legend-item {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 8px 12px;
+            border-radius: 8px;
+            background: rgba(255, 255, 255, 0.02);
+        }
+        .legend-dot {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            flex-shrink: 0;
+        }
+        .legend-text {
+            font-size: 0.9em;
+            color: #b0b8d0;
+        }
+        .footer {
+            text-align: center;
+            padding: 20px;
+            color: #4a5568;
+            font-size: 0.85em;
+        }
+    </style>
+</head>
+<body>
+
+<div class="header">
+    <h1>🤖 AI智能面试官平台</h1>
+    <p>项目架构思维导图 · Spring Boot 3 + Vue 3 + AI</p>
+</div>
+
+<div class="tabs">
+    <button class="tab-btn active" onclick="switchTab('overview')">整体架构</button>
+    <button class="tab-btn" onclick="switchTab('backend')">后端详解</button>
+    <button class="tab-btn" onclick="switchTab('frontend')">前端详解</button>
+    <button class="tab-btn" onclick="switchTab('database')">数据库设计</button>
+    <button class="tab-btn" onclick="switchTab('flow')">业务流程</button>
+    <button class="tab-btn" onclick="switchTab('tech')">技术栈</button>
+</div>
+
+<div class="mindmap-container">
+
+    <div class="mindmap-section active" id="tab-overview">
+        <h2>🏗️ 整体架构</h2>
+        <div class="mermaid">
+mindmap
+  root((AI智能面试官))
+    前端 Vue3
+      登录注册
+      简历管理
+      AI模拟面试
+      历史记录
+      个人中心
+    后端 SpringBoot3
+      认证模块 JWT
+      简历模块 PDF Word解析
+      面试模块 AI问答评分
+      岗位模块 岗位列表
+    数据库 MySQL
+      user 用户表
+      resume 简历表
+      interview_session 面试会话表
+      interview_record 面试记录表
+      job_position 岗位表
+    AI引擎
+      通义千问 DashScope
+      DeepSeek
+      可配置切换
+        </div>
+    </div>
+
+    <div class="mindmap-section" id="tab-backend">
+        <h2>⚙️ 后端详解</h2>
+        <div class="mermaid">
+mindmap
+  root((后端 Spring Boot 3.5.6))
+    config 配置包
+      SecurityConfig 安全配置 CORS CSRF JWT
+      JwtAuthenticationFilter JWT过滤器 解析Token
+      DataInitializer 数据初始化 建表 初始化数据
+      MyMetaObjectHandler 自动填充 createTime updateTime
+    controller 控制器包
+      AuthController 登录注册接口
+      ResumeController 简历CRUD AI分析
+      InterviewController 面试流程 开始 提问 评分 结束
+      JobPositionController 岗位列表查询
+    service 服务包
+      UserService 用户登录注册
+      ResumeService 简历上传解析 AI分析
+      InterviewService 面试核心逻辑
+      InterviewRecordService 面试记录
+      JobPositionService 岗位查询
+      AiService AI调用封装 双平台切换
+    entity 实体包
+      User 用户
+      Resume 简历
+      InterviewSession 面试会话
+      InterviewRecord 面试记录
+      JobPosition 岗位
+    mapper 数据访问包
+      UserMapper
+      ResumeMapper
+      InterviewSessionMapper
+      InterviewRecordMapper
+      JobPositionMapper
+    dto 数据传输包
+      LoginRequest 登录请求
+      LoginResponse 登录响应 含Token
+      RegisterRequest 注册请求
+    util 工具包
+      JwtUtil JWT生成与验证
+      FileParserUtil PDF Word文件解析
+      SessionCache 内存缓存 ConcurrentHashMap
+    common 公共包
+      Result 统一响应封装
+        </div>
+    </div>
+
+    <div class="mindmap-section" id="tab-frontend">
+        <h2>🎨 前端详解</h2>
+        <div class="mermaid">
+mindmap
+  root((前端 Vue 3 + Vite 5))
+    技术栈
+      Vue 3 Composition API
+      Vite 5 构建工具
+      Element Plus UI组件库
+      Pinia 状态管理
+      Vue Router 路由
+      Axios HTTP请求
+    api 接口层
+      authAPI 登录注册
+      resumeAPI 简历管理
+      interviewAPI 面试相关
+      jobAPI 岗位查询
+    router 路由层
+      LoginView 登录页
+      RegisterView 注册页
+      HomeView 首页
+      ResumeView 简历管理页
+      InterviewView 面试页
+      HistoryView 历史记录页
+      ProfileView 个人中心页
+    store 状态管理
+      token JWT令牌
+      userInfo 用户信息
+      登录状态持久化
+    views 页面层
+      LoginView 表单验证 Token存储
+      RegisterView 注册表单 密码确认
+      HomeView 功能导航 数据统计
+      ResumeView 上传简历 AI分析结果
+      InterviewView 选择岗位 AI问答 实时评分
+      HistoryView 面试记录 评分详情
+      ProfileView 个人信息 修改密码
+        </div>
+    </div>
+
+    <div class="mindmap-section" id="tab-database">
+        <h2>🗄️ 数据库设计</h2>
+        <div class="mermaid">
+mindmap
+  root((MySQL 数据库))
+    user 用户表
+      id 主键
+      username 用户名
+      password BCrypt加密
+      role 角色 admin user
+      create_time 创建时间
+      update_time 更新时间
+      deleted 逻辑删除
+    resume 简历表
+      id 主键
+      user_id 用户ID 外键
+      file_name 文件名
+      file_path 存储路径
+      file_type PDF DOCX
+      content 解析文本
+      analysis_result AI分析结果JSON
+      create_time
+      update_time
+      deleted
+    interview_session 面试会话表
+      id 主键
+      user_id 用户ID
+      position_id 岗位ID
+      position_name 岗位名称
+      difficulty 难度等级
+      session_status 会话状态
+      total_score 总评分
+      suggestions AI建议
+      create_time
+      update_time
+      deleted
+    interview_record 面试记录表
+      id 主键
+      session_id 会话ID
+      user_id 用户ID
+      question_number 题号
+      question 问题内容
+      answer 用户回答
+      score 单题评分
+      ai_feedback AI反馈
+      create_time
+      update_time
+      deleted
+    job_position 岗位表
+      id 主键
+      name 岗位名称
+      description 岗位描述
+      category 岗位分类
+      enabled 是否启用
+      create_time
+      update_time
+      deleted
+        </div>
+    </div>
+
+    <div class="mindmap-section" id="tab-flow">
+        <h2>🔄 业务流程</h2>
+        <div class="mermaid">
+mindmap
+  root((业务流程))
+    用户注册登录流程
+      填写注册信息
+      BCrypt加密密码
+      存入user表
+      登录验证
+      生成JWT Token
+      前端存储Token
+    简历分析流程
+      上传PDF或Word文件
+      FileParserUtil解析文本
+      存入resume表
+      调用AI分析简历
+      返回分析结果JSON
+      前端展示分析报告
+    AI模拟面试流程
+      选择岗位和难度
+      创建interview_session
+      AI生成面试问题
+      用户逐题回答
+      AI逐题评分和反馈
+      存入interview_record
+      面试结束生成总评
+      更新session总评分和建议
+    历史记录查询流程
+      查询用户所有session
+      展示面试列表
+      点击查看详情
+      展示每题问答和评分
+        </div>
+    </div>
+
+    <div class="mindmap-section" id="tab-tech">
+        <h2>🛠️ 技术栈</h2>
+        <div class="mermaid">
+mindmap
+  root((技术栈))
+    后端技术
+      Spring Boot 3.5.6 框架核心
+      Spring Security 安全框架
+      JWT 无状态认证
+      MyBatis Plus 3.5.6 ORM
+      MySQL 数据库
+      Knife4j 4.4.0 API文档
+      Apache PDFBox 3.0.1 PDF解析
+      Apache POI 5.2.5 Word解析
+      Lombok 1.18.42 代码简化
+      BCrypt 密码加密
+      ConcurrentHashMap 内存缓存
+    前端技术
+      Vue 3 渐进式框架
+      Vite 5 构建工具
+      Element Plus UI组件库
+      Pinia 状态管理
+      Vue Router 路由管理
+      Axios HTTP客户端
+    AI集成
+      通义千问 DashScope API
+      DeepSeek API
+      配置化切换 provider
+      HTTP流式调用
+    开发工具
+      Maven 项目构建
+      npm 包管理
+      Git 版本控制
+        </div>
+    </div>
+
+</div>
+
+<div class="legend">
+    <div class="legend-card">
+        <h3>📋 项目关键信息</h3>
+        <div class="legend-grid">
+            <div class="legend-item">
+                <div class="legend-dot" style="background:#60a5fa;"></div>
+                <span class="legend-text">后端端口: localhost:8080</span>
+            </div>
+            <div class="legend-item">
+                <div class="legend-dot" style="background:#34d399;"></div>
+                <span class="legend-text">前端端口: localhost:5173</span>
+            </div>
+            <div class="legend-item">
+                <div class="legend-dot" style="background:#f472b6;"></div>
+                <span class="legend-text">API文档: /doc.html</span>
+            </div>
+            <div class="legend-item">
+                <div class="legend-dot" style="background:#a78bfa;"></div>
+                <span class="legend-text">数据库: interview_coach</span>
+            </div>
+            <div class="legend-item">
+                <div class="legend-dot" style="background:#fbbf24;"></div>
+                <span class="legend-text">认证方式: JWT Bearer Token</span>
+            </div>
+            <div class="legend-item">
+                <div class="legend-dot" style="background:#f87171;"></div>
+                <span class="legend-text">AI平台: 通义千问(待配置Key)</span>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="footer">
+    AI智能面试官平台 · 项目思维导图 · 2026
+</div>
+
+<script>
+    mermaid.initialize({
+        startOnLoad: true,
+        theme: 'dark',
+        themeVariables: {
+            primaryColor: '#3b82f6',
+            primaryTextColor: '#e0e0e0',
+            primaryBorderColor: '#4b5563',
+            lineColor: '#6b7280',
+            secondaryColor: '#1e293b',
+            tertiaryColor: '#0f172a',
+            fontFamily: 'Microsoft YaHei, PingFang SC, sans-serif',
+            fontSize: '14px',
+            nodeBorder: '#4b5563',
+            mainBkg: '#1e3a5f',
+        },
+        mindmap: {
+            padding: 20,
+            useMaxWidth: true,
+        }
+    });
+
+    function switchTab(tabName) {
+        document.querySelectorAll('.mindmap-section').forEach(s => s.classList.remove('active'));
+        document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+        document.getElementById('tab-' + tabName).classList.add('active');
+        event.target.classList.add('active');
+    }
+</script>
+
+</body>
+</html>

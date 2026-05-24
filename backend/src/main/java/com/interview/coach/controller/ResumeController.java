@@ -1,0 +1,73 @@
+package com.interview.coach.controller;
+
+import com.interview.coach.common.Result;
+import com.interview.coach.entity.Resume;
+import com.interview.coach.service.ResumeService;
+import lombok.RequiredArgsConstructor;
+import org.springframework.security.core.Authentication;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
+
+import java.util.List;
+
+@RestController
+@RequestMapping("/api/resume")
+@RequiredArgsConstructor
+@CrossOrigin
+public class ResumeController {
+
+    private final ResumeService resumeService;
+
+    @PostMapping("/upload")
+    public Result<Resume> uploadResume(Authentication authentication, @RequestParam("file") MultipartFile file) {
+        try {
+            Long userId = (Long) authentication.getPrincipal();
+            Resume resume = resumeService.uploadResume(userId, file);
+            return Result.success(resume);
+        } catch (Exception e) {
+            return Result.error(e.getMessage());
+        }
+    }
+
+    @GetMapping("/list")
+    public Result<List<Resume>> getUserResumes(Authentication authentication) {
+        Long userId = (Long) authentication.getPrincipal();
+        return Result.success(resumeService.getUserResumes(userId));
+    }
+
+    @GetMapping("/{id}")
+    public Result<Resume> getResume(Authentication authentication, @PathVariable Long id) {
+        Long userId = (Long) authentication.getPrincipal();
+        Resume resume = resumeService.getById(id);
+        if (resume == null || !resume.getUserId().equals(userId)) {
+            return Result.error("无权查看该简历");
+        }
+        return Result.success(resume);
+    }
+
+    @PostMapping("/{id}/analyze")
+    public Result<Void> analyzeResume(Authentication authentication, @PathVariable Long id) {
+        try {
+            Long userId = (Long) authentication.getPrincipal();
+            Resume resume = resumeService.getById(id);
+            if (resume == null || !resume.getUserId().equals(userId)) {
+                return Result.error("无权操作该简历");
+            }
+            resumeService.analyzeResume(id);
+            return Result.success();
+        } catch (Exception e) {
+            return Result.error(e.getMessage());
+        }
+    }
+
+    @DeleteMapping("/{id}")
+    public Result<Void> deleteResume(Authentication authentication, @PathVariable Long id) {
+        Long userId = (Long) authentication.getPrincipal();
+        Resume resume = resumeService.getById(id);
+        if (resume == null || !resume.getUserId().equals(userId)) {
+            return Result.error("无权删除该简历");
+        }
+        resumeService.removeById(id);
+        return Result.success();
+    }
+}

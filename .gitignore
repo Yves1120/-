@@ -1,0 +1,39 @@
+# ===== Node / Frontend =====
+node_modules/
+frontend/dist/
+frontend/.vite/
+frontend/*.local
+
+# ===== Java / Maven =====
+target/
+*.class
+*.jar
+*.war
+*.log
+
+# ===== IDE =====
+.idea/
+*.iml
+.vscode/
+*.swp
+*.swo
+.project
+.classpath
+.settings/
+.factorypath
+
+# ===== OS =====
+.DS_Store
+Thumbs.db
+*.tmp
+
+# ===== Sensitive Config =====
+application-local.yml
+.env
+
+# ===== Uploads =====
+uploads/
+
+# ===== Logs =====
+logs/
+*.log

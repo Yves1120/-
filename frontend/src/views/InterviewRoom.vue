@@ -1,0 +1,238 @@
+<template>
+  <div class="interview-room">
+    <el-card v-if="session" class="session-header">
+      <div class="header-content">
+        <div>
+          <h2>{{ session.positionName }} - 面试</h2>
+          <el-tag :type="session.difficulty === 'EASY' ? 'success' : session.difficulty === 'MEDIUM' ? 'warning' : 'danger'">
+            {{ session.difficulty === 'EASY' ? '简单' : session.difficulty === 'MEDIUM' ? '中等' : '困难' }}
+          </el-tag>
+        </div>
+        <div v-if="session.sessionStatus === 'IN_PROGRESS'">
+          <el-button type="danger" @click="finishInterview">结束面试</el-button>
+        </div>
+        <div v-else>
+          <el-tag type="success">已完成</el-tag>
+          <el-tag v-if="session.totalScore" :type="getScoreType(session.totalScore)" style="margin-left: 8px">
+            {{ session.totalScore }} 分
+          </el-tag>
+        </div>
+      </div>
+    </el-card>
+
+    <div v-if="session?.sessionStatus === 'IN_PROGRESS'" class="interview-content">
+      <el-card class="question-card">
+        <template #header>
+          <div class="card-header">
+            <span><el-icon><ChatDotRound /></el-icon> 面试官提问</span>
+          </div>
+        </template>
+        <div class="question-content">
+          <p v-loading="questionLoading">{{ question || '正在生成问题...' }}</p>
+        </div>
+      </el-card>
+
+      <el-card class="answer-card" style="margin-top: 20px">
+        <template #header>
+          <div class="card-header">
+            <span><el-icon><Edit /></el-icon> 你的回答</span>
+          </div>
+        </template>
+        <el-input
+          v-model="answer"
+          type="textarea"
+          :rows="8"
+          placeholder="请输入你的回答..."
+          :disabled="submitting"
+        />
+        <div class="actions">
+          <el-button type="primary" size="large" @click="submitAnswer" :loading="submitting">
+            提交回答
+          </el-button>
+        </div>
+      </el-card>
+
+      <el-card v-if="lastRecord" class="feedback-card" style="margin-top: 20px">
+        <template #header>
+          <div class="card-header">
+            <span><el-icon><DocumentChecked /></el-icon> AI 评价</span>
+            <el-tag :type="getScoreType(lastRecord.score)">{{ lastRecord.score }} 分</el-tag>
+          </div>
+        </template>
+        <div class="feedback-content">
+          <p><strong>评价：</strong>{{ lastRecord.aiFeedback }}</p>
+          <p v-if="lastRecord.referenceAnswer"><strong>参考答案：</strong>{{ lastRecord.referenceAnswer }}</p>
+        </div>
+      </el-card>
+    </div>
+
+    <div v-else-if="records.length > 0" class="result-content">
+      <el-card class="summary-card" style="margin-bottom: 20px">
+        <template #header>
+          <span><el-icon><Trophy /></el-icon> 面试总结</span>
+        </template>
+        <p>{{ session?.summary || '面试已结束' }}</p>
+        <p v-if="session?.suggestions" style="margin-top: 10px; color: #666">
+          {{ session.suggestions }}
+        </p>
+      </el-card>
+
+      <el-card>
+        <template #header>
+          <span>答题记录</span>
+        </template>
+        <div v-for="(record, index) in records" :key="record.id" class="record-item">
+          <div class="record-header">
+            <span class="q-title">第 {{ index + 1 }} 题</span>
+            <el-tag :type="getScoreType(record.score)">{{ record.score }} 分</el-tag>
+          </div>
+          <div class="q-content">
+            <p><strong>问题：</strong>{{ record.question }}</p>
+            <p><strong>回答：</strong>{{ record.userAnswer }}</p>
+            <p><strong>AI 评价：</strong>{{ record.aiFeedback }}</p>
+            <p v-if="record.referenceAnswer"><strong>参考答案：</strong>{{ record.referenceAnswer }}</p>
+          </div>
+        </div>
+      </el-card>
+    </div>
+  </div>
+</template>
+
+<script setup>
+import { ref, onMounted } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import { interviewApi } from '@/api'
+import { getScoreType } from '@/utils/score'
+
+const route = useRoute()
+const router = useRouter()
+const sessionId = route.params.id
+const session = ref(null)
+const records = ref([])
+const question = ref('')
+const answer = ref('')
+const questionLoading = ref(false)
+const submitting = ref(false)
+const lastRecord = ref(null)
+
+async function loadSession() {
+  let sessionData = null
+  let recordsData = []
+  try {
+    const sessionRes = await interviewApi.getSession(sessionId)
+    sessionData = sessionRes.data
+  } catch { /* ignore */ }
+  try {
+    const recordsRes = await interviewApi.getRecords(sessionId)
+    recordsData = recordsRes.data || []
+  } catch { /* ignore */ }
+  session.value = sessionData
+  records.value = recordsData
+
+  if (session.value && session.value.sessionStatus === 'IN_PROGRESS' && records.value.length === 0) {
+    loadQuestion()
+  }
+}
+
+async function loadQuestion() {
+  questionLoading.value = true
+  try {
+    const res = await interviewApi.getQuestion(sessionId)
+    question.value = res.data
+  } finally {
+    questionLoading.value = false
+  }
+}
+
+async function submitAnswer() {
+  if (!answer.value.trim()) {
+    ElMessage.warning('请输入回答')
+    return
+  }
+  submitting.value = true
+  try {
+    const res = await interviewApi.submitAnswer(sessionId, answer.value)
+    lastRecord.value = res.data
+    answer.value = ''
+    await loadQuestion()
+  } finally {
+    submitting.value = false
+  }
+}
+
+async function finishInterview() {
+  try {
+    await ElMessageBox.confirm('确定要结束面试吗？', '提示', {
+      confirmButtonText: '确定',
+      cancelButtonText: '取消',
+      type: 'warning'
+    })
+    const res = await interviewApi.finish(sessionId)
+    session.value = res.data
+    ElMessage.success('面试已结束')
+    await loadSession()
+  } catch {
+  }
+}
+
+onMounted(loadSession)
+</script>
+
+<style scoped>
+.interview-room {
+  padding: 20px;
+}
+
+.header-content {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.header-content h2 {
+  margin: 0;
+  margin-bottom: 8px;
+}
+
+.card-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.question-content {
+  min-height: 80px;
+  font-size: 16px;
+  line-height: 1.6;
+}
+
+.actions {
+  margin-top: 16px;
+  text-align: right;
+}
+
+.record-item {
+  border-bottom: 1px solid #eee;
+  padding: 20px 0;
+}
+
+.record-item:last-child {
+  border-bottom: none;
+}
+
+.record-header {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+
+.q-title {
+  font-weight: bold;
+  font-size: 16px;
+}
+
+.q-content p {
+  margin: 8px 0;
+}
+</style>
