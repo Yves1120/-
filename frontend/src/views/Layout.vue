@@ -28,9 +28,14 @@
           <el-icon><Clock /></el-icon>
           <span>面试历史</span>
         </el-menu-item>
-        <el-menu-item index="/interview/start" @click="startAgentInterview">
-          <el-icon><Cpu /></el-icon>
-          <span>Agent智能面试</span>
+
+        <el-menu-item v-if="userStore.userInfo?.role === 'ADMIN'" index="/admin">
+          <el-icon><Setting /></el-icon>
+          <span>管理面板</span>
+        </el-menu-item>
+        <el-menu-item v-else index="/profile">
+          <el-icon><User /></el-icon>
+          <span>个人中心</span>
         </el-menu-item>
       </el-menu>
     </el-aside>
@@ -52,6 +57,7 @@
 import { computed } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { useUserStore } from '@/store'
+import { ChatDotRound, Odometer, Document, VideoCamera, Clock, Setting, User } from '@element-plus/icons-vue'
 
 const router = useRouter()
 const route = useRoute()
@@ -62,10 +68,6 @@ const activeMenu = computed(() => route.path)
 function handleLogout() {
   userStore.logout()
   router.push('/login')
-}
-
-function startAgentInterview() {
-  router.push({ path: '/interview/start', query: { mode: 'agent' } })
 }
 </script>
 

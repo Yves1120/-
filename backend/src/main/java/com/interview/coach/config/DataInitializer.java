@@ -126,6 +126,99 @@ public class DataInitializer implements CommandLineRunner {
                   INDEX idx_user_id (`user_id`)
                 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='面试记录表'
                 """);
+
+            jdbcTemplate.execute("""
+                CREATE TABLE IF NOT EXISTS `skill` (
+                  `id` BIGINT AUTO_INCREMENT PRIMARY KEY COMMENT 'Skill ID',
+                  `name` VARCHAR(200) NOT NULL COMMENT '名称',
+                  `description` TEXT COMMENT '描述',
+                  `category` VARCHAR(100) COMMENT '分类',
+                  `version` VARCHAR(50) COMMENT '版本号',
+                  `status` VARCHAR(50) DEFAULT 'DRAFT' COMMENT '状态: DRAFT/REVIEWING/PUBLISHED/DEPRECATED',
+                  `prompt_template` TEXT COMMENT '提示词模板',
+                  `tags` VARCHAR(500) COMMENT '标签',
+                  `created_by` BIGINT COMMENT '创建人ID',
+                  `published_at` DATETIME COMMENT '发布时间',
+                  `create_time` DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+                  `update_time` DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+                  `deleted` INT DEFAULT 0 COMMENT '逻辑删除',
+                  INDEX idx_created_by (`created_by`),
+                  INDEX idx_status (`status`)
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Skill表'
+                """);
+
+            jdbcTemplate.execute("""
+                CREATE TABLE IF NOT EXISTS `skill_version` (
+                  `id` BIGINT AUTO_INCREMENT PRIMARY KEY COMMENT 'ID',
+                  `skill_id` BIGINT NOT NULL COMMENT 'Skill ID',
+                  `version` VARCHAR(50) COMMENT '版本号',
+                  `prompt_template` TEXT COMMENT '提示词模板',
+                  `change_log` VARCHAR(500) COMMENT '变更日志',
+                  `updated_by` BIGINT COMMENT '修改人',
+                  `create_time` DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+                  `deleted` INT DEFAULT 0 COMMENT '逻辑删除',
+                  INDEX idx_skill_id (`skill_id`)
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Skill版本表'
+                """);
+
+            jdbcTemplate.execute("""
+                CREATE TABLE IF NOT EXISTS `knowledge_article` (
+                  `id` BIGINT AUTO_INCREMENT PRIMARY KEY COMMENT 'ID',
+                  `title` VARCHAR(500) NOT NULL COMMENT '标题',
+                  `content` TEXT COMMENT '内容',
+                  `tags` VARCHAR(500) COMMENT '标签',
+                  `category` VARCHAR(100) COMMENT '分类',
+                  `position` VARCHAR(200) COMMENT '岗位',
+                  `difficulty` VARCHAR(50) COMMENT '难度',
+                  `author_id` BIGINT COMMENT '作者ID',
+                  `author_name` VARCHAR(100) COMMENT '作者名',
+                  `team_id` BIGINT COMMENT '团队ID',
+                  `status` VARCHAR(50) DEFAULT 'PUBLISHED' COMMENT '状态',
+                  `version` INT DEFAULT 1 COMMENT '版本号',
+                  `view_count` INT DEFAULT 0 COMMENT '浏览量',
+                  `like_count` INT DEFAULT 0 COMMENT '点赞数',
+                  `create_time` DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+                  `update_time` DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+                  `deleted` INT DEFAULT 0 COMMENT '逻辑删除',
+                  INDEX idx_author_id (`author_id`),
+                  INDEX idx_category (`category`),
+                  FULLTEXT INDEX idx_content (`title`, `content`)
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='知识条目表'
+                """);
+
+            jdbcTemplate.execute("""
+                CREATE TABLE IF NOT EXISTS `audit_log` (
+                  `id` BIGINT AUTO_INCREMENT PRIMARY KEY COMMENT 'ID',
+                  `user_id` BIGINT COMMENT '用户ID',
+                  `username` VARCHAR(100) COMMENT '用户名',
+                  `operation` VARCHAR(200) COMMENT '操作名称',
+                  `target` VARCHAR(200) COMMENT '操作目标',
+                  `detail` TEXT COMMENT '详情',
+                  `result` VARCHAR(50) COMMENT '结果',
+                  `client_ip` VARCHAR(50) COMMENT '客户端IP',
+                  `create_time` DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+                  INDEX idx_user_id (`user_id`),
+                  INDEX idx_operation (`operation`),
+                  INDEX idx_create_time (`create_time`)
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='审计日志表'
+                """);
+
+            jdbcTemplate.execute("""
+                CREATE TABLE IF NOT EXISTS `token_usage` (
+                  `id` BIGINT AUTO_INCREMENT PRIMARY KEY COMMENT 'ID',
+                  `user_id` BIGINT COMMENT '用户ID',
+                  `model` VARCHAR(100) COMMENT '模型名称',
+                  `purpose` VARCHAR(100) COMMENT '用途',
+                  `prompt_tokens` INT COMMENT '输入Token数',
+                  `completion_tokens` INT COMMENT '输出Token数',
+                  `total_tokens` INT COMMENT '总Token数',
+                  `cost_millis` BIGINT COMMENT '耗时(ms)',
+                  `cache_hit` TINYINT(1) DEFAULT 0 COMMENT '是否命中缓存',
+                  `create_time` DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+                  INDEX idx_user_id (`user_id`),
+                  INDEX idx_create_time (`create_time`)
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Token消耗表'
+                """);
             log.info("已创建数据库表");
         } catch (Exception e) {
             log.error("创建表时发生错误", e);

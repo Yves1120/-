@@ -9,7 +9,9 @@
           </el-tag>
         </div>
         <div v-if="session.sessionStatus === 'IN_PROGRESS'">
-          <el-button type="danger" @click="finishInterview">结束面试</el-button>
+          <el-button type="danger" @click="finishInterview" :loading="finishLoading">
+            {{ finishLoading ? '正在结束...' : '结束面试' }}
+          </el-button>
         </div>
         <div v-else>
           <el-tag type="success">已完成</el-tag>
@@ -43,10 +45,10 @@
           type="textarea"
           :rows="8"
           placeholder="请输入你的回答..."
-          :disabled="submitting"
+          :disabled="submitting || finishLoading"
         />
         <div class="actions">
-          <el-button type="primary" size="large" @click="submitAnswer" :loading="submitting">
+          <el-button type="primary" size="large" @click="submitAnswer" :loading="submitting" :disabled="finishLoading">
             提交回答
           </el-button>
         </div>
@@ -100,7 +102,7 @@
 
 <script setup>
 import { ref, onMounted } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { useRoute, useRouter, onBeforeRouteLeave } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { interviewApi } from '@/api'
 import { getScoreType } from '@/utils/score'
@@ -115,6 +117,8 @@ const answer = ref('')
 const questionLoading = ref(false)
 const submitting = ref(false)
 const lastRecord = ref(null)
+const interviewFinished = ref(false)
+const finishLoading = ref(false)
 
 async function loadSession() {
   let sessionData = null
@@ -168,13 +172,39 @@ async function finishInterview() {
       cancelButtonText: '取消',
       type: 'warning'
     })
-    const res = await interviewApi.finish(sessionId)
-    session.value = res.data
-    ElMessage.success('面试已结束')
-    await loadSession()
   } catch {
+    return
+  }
+
+  finishLoading.value = true
+  try {
+    await interviewApi.finish(sessionId)
+    interviewFinished.value = true
+    ElMessage.success('面试已结束')
+    router.push('/dashboard')
+  } catch {
+    ElMessage.error('结束面试失败')
+  } finally {
+    finishLoading.value = false
   }
 }
+
+onBeforeRouteLeave(async (to, from, next) => {
+  if (session.value?.sessionStatus === 'IN_PROGRESS' && !interviewFinished.value) {
+    try {
+      await ElMessageBox.confirm('面试正在进行中，确定要离开吗？离开后可从面试历史中继续。', '离开面试', {
+        confirmButtonText: '确定离开',
+        cancelButtonText: '继续面试',
+        type: 'warning'
+      })
+      next()
+    } catch {
+      next(false)
+    }
+  } else {
+    next()
+  }
+})
 
 onMounted(loadSession)
 </script>

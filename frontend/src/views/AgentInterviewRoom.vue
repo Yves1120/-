@@ -31,6 +31,15 @@
               </div>
             </div>
           </div>
+          <div v-if="finishLoading" class="message-row message-left">
+            <div class="message-bubble bubble-ai">
+              <div class="bubble-label">面试官</div>
+              <div class="finish-tip">
+                <el-icon class="is-loading" style="margin-right: 6px"><Loading /></el-icon>
+                正在生成面试总结，请稍候...
+              </div>
+            </div>
+          </div>
         </div>
       </el-scrollbar>
 
@@ -39,14 +48,14 @@
           v-model="inputMessage"
           placeholder="输入你的回答..."
           @keyup.enter="sendMessage"
-          :disabled="loading || !sessionId"
+          :disabled="loading || !sessionId || finishLoading"
           clearable
           size="large"
         />
         <el-button
           type="primary"
           @click="sendMessage"
-          :disabled="!inputMessage.trim() || loading || !sessionId"
+          :disabled="!inputMessage.trim() || loading || !sessionId || finishLoading"
           size="large"
         >
           发送
@@ -116,12 +125,13 @@
       <el-button
         type="danger"
         @click="finishInterview"
-        :disabled="!sessionId"
+        :disabled="!sessionId || finishLoading"
+        :loading="finishLoading"
         size="large"
         style="width: 100%"
         plain
       >
-        结束面试
+        {{ finishLoading ? '正在生成总结...' : '结束面试' }}
       </el-button>
     </div>
 
@@ -149,7 +159,7 @@
         </div>
       </div>
       <template #footer>
-        <el-button type="primary" @click="goToHistory">查看历史记录</el-button>
+        <el-button type="primary" @click="goToHistory">返回首页</el-button>
       </template>
     </el-dialog>
   </div>
@@ -157,8 +167,9 @@
 
 <script setup>
 import { ref, computed, onMounted, nextTick } from 'vue'
-import { useRouter, useRoute } from 'vue-router'
+import { useRouter, useRoute, onBeforeRouteLeave } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
+import { Loading } from '@element-plus/icons-vue'
 import { agentAPI } from '../api'
 
 const router = useRouter()
@@ -167,8 +178,11 @@ const route = useRoute()
 const positionId = route.query.positionId
 const positionName = route.query.positionName || ''
 const difficulty = ref(route.query.difficulty || 'MEDIUM')
+const existingSessionId = route.query.sessionId || ''
 
 const sessionId = ref('')
+const interviewFinished = ref(false)
+const finishLoading = ref(false)
 const messages = ref([])
 const inputMessage = ref('')
 const loading = ref(false)
@@ -220,6 +234,27 @@ function scrollToBottom() {
 }
 
 async function startSession() {
+  if (existingSessionId) {
+    sessionId.value = existingSessionId
+    try {
+      const res = await agentAPI.getHistory(existingSessionId)
+      const history = res.data || []
+      for (const entry of history) {
+        if (entry.role === 'user') {
+          messages.value.push({ role: 'user', content: entry.content })
+        } else if (entry.role === 'assistant') {
+          messages.value.push({ role: 'ai', content: entry.content })
+        }
+      }
+      questionCount.value = messages.value.filter(m => m.role === 'user').length
+      scrollToBottom()
+    } catch {
+      ElMessage.error('恢复会话失败，请重新开始面试')
+      sessionId.value = ''
+    }
+    return
+  }
+
   loading.value = true
   try {
     const res = await agentAPI.startInterview({
@@ -314,18 +349,23 @@ async function finishInterview() {
     return
   }
 
+  finishLoading.value = true
+  scrollToBottom()
   try {
     const res = await agentAPI.finishInterview(sessionId.value)
     summaryData.value = res.data || {}
+    interviewFinished.value = true
     summaryVisible.value = true
   } catch {
     ElMessage.error('结束面试失败')
+  } finally {
+    finishLoading.value = false
   }
 }
 
 function goToHistory() {
   summaryVisible.value = false
-  router.push('/history')
+  router.push('/dashboard')
 }
 
 function getScoreClass(score) {
@@ -334,6 +374,23 @@ function getScoreClass(score) {
   if (score >= 60) return 'score-mid'
   return 'score-low'
 }
+
+onBeforeRouteLeave(async (to, from, next) => {
+  if (sessionId.value && !interviewFinished.value) {
+    try {
+      await ElMessageBox.confirm('面试正在进行中，确定要离开吗？离开后可从面试历史中继续。', '离开面试', {
+        confirmButtonText: '确定离开',
+        cancelButtonText: '继续面试',
+        type: 'warning'
+      })
+      next()
+    } catch {
+      next(false)
+    }
+  } else {
+    next()
+  }
+})
 
 onMounted(startSession)
 </script>
@@ -494,6 +551,13 @@ onMounted(startSession)
 
 .typing-indicator span:nth-child(3) {
   animation-delay: 0.4s;
+}
+
+.finish-tip {
+  display: flex;
+  align-items: center;
+  color: #4fc3f7;
+  font-size: 14px;
 }
 
 @keyframes typing {

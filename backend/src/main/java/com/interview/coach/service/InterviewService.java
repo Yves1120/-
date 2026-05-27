@@ -13,4 +13,5 @@ public interface InterviewService extends IService<InterviewSession> {
     InterviewSession finishInterview(Long sessionId);
     List<InterviewSession> getUserSessions(Long userId);
     List<InterviewRecord> getSessionRecords(Long sessionId);
+    void deleteSession(Long sessionId, Long userId);
 }

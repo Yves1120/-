@@ -29,7 +29,7 @@
           </template>
         </el-table-column>
         <el-table-column prop="createTime" label="开始时间" />
-        <el-table-column label="操作" width="200">
+        <el-table-column label="操作" width="250">
           <template #default="{ row }">
             <el-button link @click="viewSession(row)">查看</el-button>
             <el-button
@@ -40,6 +40,7 @@
             >
               继续
             </el-button>
+            <el-button link type="danger" @click="deleteSession(row)">删除</el-button>
           </template>
         </el-table-column>
       </el-table>
@@ -51,6 +52,7 @@
 <script setup>
 import { ref, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import { interviewApi } from '@/api'
 import { getScoreType } from '@/utils/score'
 
@@ -82,6 +84,20 @@ function continueSession(row) {
       sessionId: row.id
     }
   })
+}
+
+async function deleteSession(row) {
+  try {
+    await ElMessageBox.confirm('确定要删除这条面试记录吗？删除后无法恢复。', '删除确认', {
+      confirmButtonText: '确定删除',
+      cancelButtonText: '取消',
+      type: 'warning'
+    })
+    await interviewApi.deleteSession(row.id)
+    ElMessage.success('删除成功')
+    loadSessions()
+  } catch {
+  }
 }
 
 onMounted(loadSessions)

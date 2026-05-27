@@ -1,5 +1,7 @@
 package com.interview.coach.agent;
 
+import com.interview.coach.entity.KnowledgeArticle;
+import com.interview.coach.mapper.KnowledgeArticleMapper;
 import dev.langchain4j.agent.tool.Tool;
 import org.springframework.stereotype.Component;
 
@@ -10,8 +12,10 @@ import java.util.stream.Collectors;
 public class KnowledgeSearchTool {
 
     private final Map<String, List<KnowledgeEntry>> knowledgeBase = new HashMap<>();
+    private final KnowledgeArticleMapper knowledgeArticleMapper;
 
-    public KnowledgeSearchTool() {
+    public KnowledgeSearchTool(KnowledgeArticleMapper knowledgeArticleMapper) {
+        this.knowledgeArticleMapper = knowledgeArticleMapper;
         initKnowledgeBase();
     }
 
@@ -74,7 +78,9 @@ public class KnowledgeSearchTool {
         List<KnowledgeEntry> results = new ArrayList<>();
 
         for (Map.Entry<String, List<KnowledgeEntry>> entry : knowledgeBase.entrySet()) {
-            if (entry.getKey().toLowerCase().contains(position.toLowerCase()) || position.isEmpty()) {
+            String key = entry.getKey().toLowerCase();
+            String pos = position.toLowerCase();
+            if (key.contains(pos) || pos.contains(key) || position.isEmpty()) {
                 for (KnowledgeEntry ke : entry.getValue()) {
                     if (ke.topic.toLowerCase().contains(topic.toLowerCase()) || topic.isEmpty()) {
                         results.add(ke);
@@ -84,7 +90,10 @@ public class KnowledgeSearchTool {
         }
 
         if (results.isEmpty()) {
-            return "未找到与职位[" + position + "]和主题[" + topic + "]相关的面试知识。请尝试其他关键词。";
+            List<KnowledgeArticle> dbOnly = queryDatabase(position, topic);
+            if (dbOnly.isEmpty()) {
+                return "未找到与职位[" + position + "]和主题[" + topic + "]相关的面试知识。请尝试其他关键词。";
+            }
         }
 
         StringBuilder sb = new StringBuilder();
@@ -95,6 +104,16 @@ public class KnowledgeSearchTool {
             sb.append("   问题：").append(ke.question).append("\n");
             sb.append("   回答：").append(ke.answer).append("\n\n");
         }
+
+        List<KnowledgeArticle> dbResults = queryDatabase(position, topic);
+        if (!dbResults.isEmpty()) {
+            sb.append("\n📚 来自知识库的协作贡献：\n\n");
+            for (int i = 0; i < Math.min(5, dbResults.size()); i++) {
+                KnowledgeArticle art = dbResults.get(i);
+                sb.append("  * ").append(art.getTitle()).append("（作者：" + art.getAuthorName() + "，点赞：" + art.getLikeCount() + "）\n");
+            }
+        }
+
         return sb.toString();
     }
 
@@ -103,7 +122,9 @@ public class KnowledgeSearchTool {
         List<KnowledgeEntry> results = new ArrayList<>();
 
         for (Map.Entry<String, List<KnowledgeEntry>> entry : knowledgeBase.entrySet()) {
-            if (entry.getKey().toLowerCase().contains(position.toLowerCase()) || position.isEmpty()) {
+            String key = entry.getKey().toLowerCase();
+            String pos = position.toLowerCase();
+            if (key.contains(pos) || pos.contains(key) || position.isEmpty()) {
                 for (KnowledgeEntry ke : entry.getValue()) {
                     if (ke.difficulty.equalsIgnoreCase(difficulty) || difficulty.isEmpty()) {
                         results.add(ke);
@@ -137,6 +158,24 @@ public class KnowledgeSearchTool {
             this.difficulty = difficulty;
             this.question = question;
             this.answer = answer;
+        }
+    }
+
+    private List<KnowledgeArticle> queryDatabase(String position, String keyword) {
+        try {
+            com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<KnowledgeArticle> wrapper =
+                    new com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<>();
+            wrapper.eq(KnowledgeArticle::getStatus, "PUBLISHED");
+            if (position != null && !position.isEmpty()) {
+                wrapper.and(w -> w.like(KnowledgeArticle::getPosition, position).or().like(KnowledgeArticle::getTags, position));
+            }
+            if (keyword != null && !keyword.isEmpty()) {
+                wrapper.and(w -> w.like(KnowledgeArticle::getTitle, keyword).or().like(KnowledgeArticle::getContent, keyword));
+            }
+            wrapper.orderByDesc(KnowledgeArticle::getLikeCount).last("LIMIT 10");
+            return knowledgeArticleMapper.selectList(wrapper);
+        } catch (Exception e) {
+            return Collections.emptyList();
         }
     }
 }

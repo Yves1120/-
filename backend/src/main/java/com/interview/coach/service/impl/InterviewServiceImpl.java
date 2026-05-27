@@ -175,4 +175,16 @@ public class InterviewServiceImpl extends ServiceImpl<InterviewSessionMapper, In
         wrapper.orderByAsc(InterviewRecord::getQuestionNumber);
         return interviewRecordService.list(wrapper);
     }
+
+    @Override
+    public void deleteSession(Long sessionId, Long userId) {
+        InterviewSession session = getById(sessionId);
+        if (session == null || !session.getUserId().equals(userId)) {
+            throw new RuntimeException("无权删除该面试会话");
+        }
+        LambdaQueryWrapper<InterviewRecord> recordWrapper = new LambdaQueryWrapper<>();
+        recordWrapper.eq(InterviewRecord::getSessionId, sessionId);
+        interviewRecordService.remove(recordWrapper);
+        removeById(sessionId);
+    }
 }

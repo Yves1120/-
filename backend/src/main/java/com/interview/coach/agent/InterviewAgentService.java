@@ -8,6 +8,7 @@ import com.interview.coach.entity.InterviewRecord;
 import com.interview.coach.entity.InterviewSession;
 import com.interview.coach.mapper.InterviewRecordMapper;
 import com.interview.coach.mapper.InterviewSessionMapper;
+import com.interview.coach.service.ConversationSummarizer;
 import dev.langchain4j.agent.tool.ToolExecutionRequest;
 import dev.langchain4j.agent.tool.ToolSpecification;
 import dev.langchain4j.data.message.AiMessage;
@@ -43,6 +44,7 @@ public class InterviewAgentService {
     private final KnowledgeSearchTool knowledgeSearchTool;
     private final DifficultyAdjustTool difficultyAdjustTool;
     private final CodeExecutionTool codeExecutionTool;
+    private final ConversationSummarizer conversationSummarizer;
     private final InterviewSessionMapper sessionMapper;
     private final InterviewRecordMapper recordMapper;
 
@@ -50,7 +52,8 @@ public class InterviewAgentService {
     private final ConcurrentHashMap<String, Long> sessionTimestamps = new ConcurrentHashMap<>();
 
     private static final int MAX_MEMORY_MESSAGES = 20;
-    private static final int MAX_TOOL_ITERATIONS = 10;
+    private static final int MAX_TOOL_ITERATIONS = 20;
+    private static final int MAX_SAME_TOOL_CALLS = 3;
     private static final long SESSION_EXPIRE_MINUTES = 30;
 
     @Scheduled(fixedRate = 60000)
@@ -72,7 +75,10 @@ public class InterviewAgentService {
     private static final String SYSTEM_PROMPT_TEMPLATE =
             "你是一位专业的AI面试官，正在对候选人进行%s岗位的面试。当前难度：%s。" +
             "你可以使用以下工具来辅助面试：1.搜索知识库获取面试题 2.根据候选人表现调整难度 3.验证候选人提交的代码。" +
-            "请先从知识库中搜索一道适合的面试题开始。";
+            "工具使用规则：每次只需调用1-2个工具即可，搜索知识库时使用最相关的关键词，避免重复搜索相同内容。" +
+            "如果工具返回了结果，请直接基于结果生成回答，不要再次调用工具。" +
+            "请先从知识库中搜索一道适合的面试题开始。" +
+            "重要：你必须始终使用中文进行提问、评价、反馈和总结，所有回答必须使用中文。";
 
     private List<ToolSpecification> buildToolSpecifications() {
         return List.of(
@@ -159,6 +165,7 @@ public class InterviewAgentService {
 
     private String callWithTools(ChatMemory memory) {
         List<ToolSpecification> toolSpecs = buildToolSpecifications();
+        Map<String, Integer> toolCallCount = new HashMap<>();
 
         for (int i = 0; i < MAX_TOOL_ITERATIONS; i++) {
             List<ChatMessage> allMessages = new ArrayList<>(memory.messages());
@@ -178,13 +185,42 @@ public class InterviewAgentService {
             memory.add(aiMessage);
 
             for (ToolExecutionRequest toolRequest : aiMessage.toolExecutionRequests()) {
+                String toolKey = toolRequest.name() + ":" + toolRequest.arguments();
+                int count = toolCallCount.getOrDefault(toolKey, 0) + 1;
+                toolCallCount.put(toolKey, count);
+
+                if (count > MAX_SAME_TOOL_CALLS) {
+                    memory.add(UserMessage.from("你已经多次调用了相同的工具，请直接根据已有信息给出回答，不要再调用工具。"));
+                    continue;
+                }
+
                 String result = executeTool(toolRequest);
                 ToolExecutionResultMessage resultMessage = ToolExecutionResultMessage.from(toolRequest, result);
                 memory.add(resultMessage);
             }
+
+            boolean allExceeded = toolCallCount.values().stream().allMatch(c -> c > MAX_SAME_TOOL_CALLS);
+            if (allExceeded) {
+                break;
+            }
         }
 
-        return "工具调用次数超限，请简化您的问题";
+        return forceGenerateAnswer(memory);
+    }
+
+    private String forceGenerateAnswer(ChatMemory memory) {
+        List<ChatMessage> allMessages = new ArrayList<>(memory.messages());
+        allMessages.add(UserMessage.from("请根据以上信息，直接给出你的回答。不要再调用任何工具。"));
+
+        ChatRequest chatRequest = ChatRequest.builder()
+                .messages(allMessages)
+                .toolSpecifications(List.of())
+                .build();
+
+        ChatResponse response = openAiChatModel.chat(chatRequest);
+        AiMessage aiMessage = response.aiMessage();
+        memory.add(aiMessage);
+        return aiMessage.text();
     }
 
     public Result<Map<String, Object>> startAgentInterview(Long userId, Long positionId, String positionName, String difficulty) {
@@ -230,6 +266,9 @@ public class InterviewAgentService {
         memory.add(UserMessage.from(userMessage));
 
         String aiResponse = callWithTools(memory);
+
+        conversationSummarizer.addMessage(sessionKey, "user", userMessage);
+        conversationSummarizer.addMessage(sessionKey, "assistant", aiResponse);
 
         LambdaQueryWrapper<InterviewRecord> countWrapper = new LambdaQueryWrapper<>();
         countWrapper.eq(InterviewRecord::getSessionId, sessionId);
@@ -299,12 +338,15 @@ public class InterviewAgentService {
         }
 
         String performanceSummary = difficultyAdjustTool.getPerformanceSummary(sessionKey);
+        String conversationSummary = conversationSummarizer.getLastSummary(sessionKey);
 
         String summaryPrompt = String.format(
                 "面试即将结束。以下是候选人的表现总结数据：%s\n" +
-                "请根据以上数据，生成一份完整的面试总结，包括：" +
-                "1.整体表现评价 2.主要优势 3.需要改进的方面 4.后续学习建议 5.综合评分(0-100)",
-                performanceSummary
+                "对话摘要：%s\n" +
+                "请根据以上数据，生成一份完整的中文面试总结，包括：" +
+                "1.整体表现评价 2.主要优势 3.需要改进的方面 4.后续学习建议 5.综合评分(0-100)。" +
+                "重要：总结必须使用中文，包括参考答案和所有建议都必须使用中文。",
+                performanceSummary, conversationSummary
         );
         memory.add(UserMessage.from(summaryPrompt));
 
@@ -322,6 +364,7 @@ public class InterviewAgentService {
         sessionMemories.remove(sessionKey);
         sessionTimestamps.remove(sessionKey);
         difficultyAdjustTool.resetSession(sessionKey);
+        conversationSummarizer.clearSession(sessionKey);
 
         Map<String, Object> result = new HashMap<>();
         result.put("summary", summary);

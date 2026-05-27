@@ -1,5 +1,6 @@
 package com.interview.coach.controller;
 
+import com.interview.coach.annotation.RateLimit;
 import com.interview.coach.common.Result;
 import com.interview.coach.entity.InterviewRecord;
 import com.interview.coach.entity.InterviewSession;
@@ -19,6 +20,7 @@ public class InterviewController {
 
     private final InterviewService interviewService;
 
+    @RateLimit(permits = 2.0, message = "开始面试请求太频繁，请稍后再试")
     @PostMapping("/start")
     public Result<InterviewSession> startInterview(Authentication authentication, @RequestBody Map<String, Object> params) {
         try {
@@ -48,6 +50,7 @@ public class InterviewController {
         }
     }
 
+    @RateLimit(permits = 5.0, message = "答题请求太频繁，请稍后再试")
     @PostMapping("/session/{id}/answer")
     public Result<InterviewRecord> submitAnswer(Authentication authentication, @PathVariable Long id, @RequestBody Map<String, String> params) {
         try {
@@ -103,5 +106,16 @@ public class InterviewController {
             return Result.error("无权查看该面试记录");
         }
         return Result.success(interviewService.getSessionRecords(id));
+    }
+
+    @DeleteMapping("/session/{id}")
+    public Result<Void> deleteSession(Authentication authentication, @PathVariable Long id) {
+        try {
+            Long userId = (Long) authentication.getPrincipal();
+            interviewService.deleteSession(id, userId);
+            return Result.success(null);
+        } catch (Exception e) {
+            return Result.error(e.getMessage());
+        }
     }
 }

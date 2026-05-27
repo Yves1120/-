@@ -41,6 +41,17 @@ const routes = [
         path: 'history',
         name: 'History',
         component: () => import('@/views/History.vue')
+      },
+      {
+        path: 'admin',
+        name: 'AdminPanel',
+        component: () => import('@/views/AdminPanel.vue'),
+        meta: { requiresAdmin: true }
+      },
+      {
+        path: 'profile',
+        name: 'UserProfile',
+        component: () => import('@/views/UserProfile.vue')
       }
     ]
   },
@@ -62,6 +73,8 @@ router.beforeEach((to, from, next) => {
     next('/login')
   } else if (to.path === '/login' && userStore.token) {
     next('/')
+  } else if (to.meta?.requiresAdmin && userStore.userInfo?.role !== 'ADMIN') {
+    next('/dashboard')
   } else {
     next()
   }

@@ -98,6 +98,9 @@ export const interviewApi = {
   },
   getRecords(sessionId) {
     return request.get(`/interview/session/${sessionId}/records`)
+  },
+  deleteSession(id) {
+    return request.delete(`/interview/session/${id}`)
   }
 }
 

@@ -1,5 +1,6 @@
 package com.interview.coach.controller;
 
+import com.interview.coach.annotation.RateLimit;
 import com.interview.coach.common.Result;
 import com.interview.coach.dto.LoginRequest;
 import com.interview.coach.dto.LoginResponse;
@@ -18,6 +19,7 @@ public class AuthController {
 
     private final UserService userService;
 
+    @RateLimit(permits = 1.0, message = "登录请求太频繁，请稍后再试")
     @PostMapping("/login")
     public Result<LoginResponse> login(@RequestBody LoginRequest request) {
         try {
@@ -28,6 +30,7 @@ public class AuthController {
         }
     }
 
+    @RateLimit(permits = 0.5, message = "注册请求太频繁，请稍后再试")
     @PostMapping("/register")
     public Result<Void> register(@RequestBody RegisterRequest request) {
         try {

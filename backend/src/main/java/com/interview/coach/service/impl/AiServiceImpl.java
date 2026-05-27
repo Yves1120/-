@@ -44,7 +44,7 @@ public class AiServiceImpl implements AiService {
             "难度：%s\n" +
             "简历内容：\n" +
             "%s\n\n" +
-            "请只输出面试题目，不要输出其他内容。",
+            "请只输出面试题目，不要输出其他内容。你必须使用中文输出。",
             positionName, difficulty, resumeContent != null ? resumeContent : "无简历信息");
         return callAi(prompt);
     }
@@ -56,7 +56,8 @@ public class AiServiceImpl implements AiService {
             "面试问题：%s\n" +
             "候选人回答：%s\n\n" +
             "请按以下JSON格式输出：\n" +
-            "{\"score\": 0到100的整数评分, \"feedback\": \"具体的评价和改进建议\", \"referenceAnswer\": \"参考答案\"}",
+            "{\"score\": 0到100的整数评分, \"feedback\": \"具体的评价和改进建议\", \"referenceAnswer\": \"参考答案\"}\n" +
+            "重要：feedback和referenceAnswer必须使用中文。",
             question, userAnswer);
         return callAi(prompt);
     }
@@ -67,7 +68,8 @@ public class AiServiceImpl implements AiService {
             "请分析以下简历并给出建议：\n" +
             "%s\n\n" +
             "请按以下JSON格式输出：\n" +
-            "{\"score\": 0到100的整数评分, \"strengths\": [\"优点1\", \"优点2\"], \"weaknesses\": [\"不足1\", \"不足2\"], \"suggestions\": \"改进建议\"}",
+            "{\"score\": 0到100的整数评分, \"strengths\": [\"优点1\", \"优点2\"], \"weaknesses\": [\"不足1\", \"不足2\"], \"suggestions\": \"改进建议\"}\n" +
+            "重要：所有内容必须使用中文。",
             resumeContent);
         return callAi(prompt);
     }
@@ -79,7 +81,8 @@ public class AiServiceImpl implements AiService {
             "1. 整体表现评价\n" +
             "2. 主要优势\n" +
             "3. 需要改进的方面\n" +
-            "4. 后续学习建议";
+            "4. 后续学习建议\n" +
+            "重要：总结必须使用中文。";
         return callAi(prompt);
     }
 
