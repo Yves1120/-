@@ -110,7 +110,8 @@ async function startAgentInterview() {
       query: {
         positionId: form.positionId,
         positionName: selectedPos ? selectedPos.name : '',
-        difficulty: form.difficulty
+        difficulty: form.difficulty,
+        resumeId: form.resumeId || ''
       }
     })
   } finally {

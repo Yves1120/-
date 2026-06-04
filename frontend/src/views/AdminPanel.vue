@@ -138,8 +138,8 @@
 
 <script setup>
 import { ref, reactive, onMounted } from 'vue'
-import axios from 'axios'
 import { ElMessage } from 'element-plus'
+import { adminApi } from '../api'
 
 const activeTab = ref('skill')
 
@@ -175,12 +175,12 @@ function getNextStatus(status) {
 
 async function loadSkills() {
   skillLoading.value = true
-  try { const res = await axios.get('/api/skill/list', { params: { page: 1, size: 50, status: skillFilter.status || undefined } }); skills.value = res.data.data.records || [] } catch {} finally { skillLoading.value = false }
+  try { const res = await adminApi.getSkills(1, 50, skillFilter.status || undefined); skills.value = res.data.records || [] } catch {} finally { skillLoading.value = false }
 }
 
 async function saveSkill() {
   try {
-    if (skillForm.id) { await axios.put('/api/skill/update', skillForm) } else { await axios.post('/api/skill/create', skillForm) }
+    if (skillForm.id) { await adminApi.updateSkill(skillForm) } else { await adminApi.createSkill(skillForm) }
     ElMessage.success('Skill保存成功')
     skillDialogVisible.value = false
     resetSkillForm()
@@ -190,7 +190,7 @@ async function saveSkill() {
 
 async function changeSkillStatus(row) {
   try {
-    await axios.put(`/api/skill/${row.id}/status?status=${getNextStatus(row.status)}`)
+    await adminApi.changeSkillStatus(row.id, getNextStatus(row.status))
     ElMessage.success('状态变更成功')
     loadSkills()
   } catch { ElMessage.error('状态变更失败') }
@@ -198,7 +198,7 @@ async function changeSkillStatus(row) {
 
 async function deleteSkill(row) {
   try {
-    await axios.delete(`/api/skill/${row.id}`)
+    await adminApi.deleteSkill(row.id)
     ElMessage.success('删除成功')
     loadSkills()
   } catch { ElMessage.error('删除失败') }
@@ -214,14 +214,14 @@ function resetSkillForm() { skillForm.id = null; skillForm.name = ''; skillForm.
 async function loadKnowledge() {
   knowledgeLoading.value = true
   try {
-    const res = await axios.get('/api/knowledge/list', { params: { page: 1, size: 50, keyword: knowledgeKeyword.value } })
-    knowledgeList.value = res.data.data.records || []
+    const res = await adminApi.getKnowledge(1, 50, knowledgeKeyword.value)
+    knowledgeList.value = res.data.records || []
   } catch {} finally { knowledgeLoading.value = false }
 }
 
 async function saveKnowledge() {
   try {
-    if (knowledgeForm.id) { await axios.put('/api/knowledge/update', knowledgeForm) } else { await axios.post('/api/knowledge/create', knowledgeForm) }
+    if (knowledgeForm.id) { await adminApi.updateKnowledge(knowledgeForm) } else { await adminApi.createKnowledge(knowledgeForm) }
     ElMessage.success('知识条目保存成功')
     knowledgeDialogVisible.value = false
     resetKnowledgeForm()
@@ -230,7 +230,7 @@ async function saveKnowledge() {
 }
 
 async function deleteKnowledge(row) {
-  try { await axios.delete(`/api/knowledge/${row.id}`); ElMessage.success('删除成功'); loadKnowledge() } catch { ElMessage.error('删除失败') }
+  try { await adminApi.deleteKnowledge(row.id); ElMessage.success('删除成功'); loadKnowledge() } catch { ElMessage.error('删除失败') }
 }
 
 function showKnowledgeDialog(row) {
@@ -242,20 +242,20 @@ function resetKnowledgeForm() { knowledgeForm.id = null; knowledgeForm.title = '
 
 async function loadAudit() {
   auditLoading.value = true
-  try { const res = await axios.get('/api/audit/logs', { params: { page: 1, size: 50 } }); auditLogs.value = res.data.data.records || [] } catch {} finally { auditLoading.value = false }
+  try { const res = await adminApi.getAuditLogs(1, 50); auditLogs.value = res.data.records || [] } catch {} finally { auditLoading.value = false }
 }
 
 async function loadStats() {
   statsLoading.value = true
   try {
     const [c, m, t] = await Promise.all([
-      axios.get('/api/system/cache-stats'),
-      axios.get('/api/system/memory-stats'),
-      axios.get('/api/system/token-stats')
+      adminApi.getCacheStats(),
+      adminApi.getMemoryStats(),
+      adminApi.getTokenStats()
     ])
-    cacheStats.value = c.data.data
-    memoryStats.value = m.data.data
-    tokenStats.value = t.data.data
+    cacheStats.value = c.data
+    memoryStats.value = m.data
+    tokenStats.value = t.data
   } catch {} finally { statsLoading.value = false }
 }
 

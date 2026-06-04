@@ -8,6 +8,7 @@ import com.interview.coach.dto.RegisterRequest;
 import com.interview.coach.entity.User;
 import com.interview.coach.service.UserService;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
@@ -15,6 +16,7 @@ import org.springframework.web.bind.annotation.*;
 @RequestMapping("/api/auth")
 @RequiredArgsConstructor
 @CrossOrigin
+@Slf4j
 public class AuthController {
 
     private final UserService userService;
@@ -26,7 +28,8 @@ public class AuthController {
             LoginResponse response = userService.login(request);
             return Result.success(response);
         } catch (Exception e) {
-            return Result.error(e.getMessage());
+            log.warn("登录失败: username={}, error={}", request.getUsername(), e.getMessage());
+            return Result.error("用户名或密码错误");
         }
     }
 
@@ -37,7 +40,8 @@ public class AuthController {
             userService.register(request);
             return Result.success();
         } catch (Exception e) {
-            return Result.error(e.getMessage());
+            log.warn("注册失败: username={}, error={}", request.getUsername(), e.getMessage());
+            return Result.error("注册失败，请稍后重试");
         }
     }
 

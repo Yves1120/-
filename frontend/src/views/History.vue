@@ -29,9 +29,9 @@
           </template>
         </el-table-column>
         <el-table-column prop="createTime" label="开始时间" />
-        <el-table-column label="操作" width="250">
+        <el-table-column label="操作" width="300">
           <template #default="{ row }">
-            <el-button link @click="viewSession(row)">查看</el-button>
+            <el-button link type="primary" @click="viewSession(row)">复盘</el-button>
             <el-button
               v-if="row.sessionStatus === 'IN_PROGRESS'"
               link
@@ -45,6 +45,15 @@
         </el-table-column>
       </el-table>
       <el-empty v-if="!loading && sessions.length === 0" description="暂无面试记录" />
+      <div class="pagination-wrap" v-if="total > pageSize">
+        <el-pagination
+          v-model:current-page="currentPage"
+          :page-size="pageSize"
+          :total="total"
+          layout="total, prev, pager, next"
+          @current-change="onPageChange"
+        />
+      </div>
     </el-card>
   </div>
 </template>
@@ -59,19 +68,33 @@ import { getScoreType } from '@/utils/score'
 const router = useRouter()
 const loading = ref(false)
 const sessions = ref([])
+const currentPage = ref(1)
+const pageSize = ref(10)
+const total = ref(0)
 
 async function loadSessions() {
   loading.value = true
   try {
-    const res = await interviewApi.getSessions()
-    sessions.value = res.data || []
+    const res = await interviewApi.getSessions(currentPage.value, pageSize.value)
+    if (res.code === 200) {
+      sessions.value = res.data.records || []
+      total.value = res.data.total || 0
+    } else {
+      sessions.value = []
+      total.value = 0
+    }
   } finally {
     loading.value = false
   }
 }
 
+function onPageChange(page) {
+  currentPage.value = page
+  loadSessions()
+}
+
 function viewSession(row) {
-  router.push(`/interview/${row.id}`)
+  router.push(`/history/${row.id}`)
 }
 
 function continueSession(row) {
@@ -95,6 +118,9 @@ async function deleteSession(row) {
     })
     await interviewApi.deleteSession(row.id)
     ElMessage.success('删除成功')
+    if (sessions.value.length === 1 && currentPage.value > 1) {
+      currentPage.value--
+    }
     loadSessions()
   } catch {
   }
@@ -106,5 +132,11 @@ onMounted(loadSessions)
 <style scoped>
 .history-page {
   padding: 20px;
+}
+
+.pagination-wrap {
+  display: flex;
+  justify-content: center;
+  margin-top: 20px;
 }
 </style>

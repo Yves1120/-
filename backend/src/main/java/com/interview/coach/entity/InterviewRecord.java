@@ -27,6 +27,8 @@ public class InterviewRecord {
 
     private String referenceAnswer;
 
+    private String dataSignature;
+
     @TableField(fill = FieldFill.INSERT)
     private LocalDateTime createTime;
 

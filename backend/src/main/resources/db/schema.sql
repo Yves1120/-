@@ -68,7 +68,8 @@ CREATE TABLE IF NOT EXISTS `interview_session` (
   `update_time` DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
   `deleted` INT DEFAULT 0 COMMENT '逻辑删除：0-未删除，1-已删除',
   INDEX idx_user_id (`user_id`),
-  INDEX idx_session_status (`session_status`)
+  INDEX idx_session_status (`session_status`),
+  INDEX idx_user_status (`user_id`, `session_status`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='面试会话表';
 
 -- 面试记录表
@@ -86,7 +87,8 @@ CREATE TABLE IF NOT EXISTS `interview_record` (
   `update_time` DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
   `deleted` INT DEFAULT 0 COMMENT '逻辑删除：0-未删除，1-已删除',
   INDEX idx_session_id (`session_id`),
-  INDEX idx_user_id (`user_id`)
+  INDEX idx_user_id (`user_id`),
+  INDEX idx_session_question (`session_id`, `question_number`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='面试记录表';
 
 -- 插入默认管理员用户 (密码: 123456)

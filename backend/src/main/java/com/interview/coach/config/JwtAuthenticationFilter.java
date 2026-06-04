@@ -1,5 +1,6 @@
 package com.interview.coach.config;
 
+import com.interview.coach.common.UserRole;
 import com.interview.coach.entity.User;
 import com.interview.coach.mapper.UserMapper;
 import com.interview.coach.util.JwtUtil;
@@ -17,8 +18,11 @@ import org.springframework.util.StringUtils;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.ConcurrentHashMap;
+import org.springframework.scheduling.annotation.Scheduled;
 
 @Component
 @RequiredArgsConstructor
@@ -28,6 +32,25 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     private final UserMapper userMapper;
 
     private static final String BEARER_PREFIX = "Bearer ";
+    private static final long CACHE_EXPIRE_MILLIS = 5 * 60 * 1000L;
+
+    private final ConcurrentHashMap<String, UserStatus> userStatusCache = new ConcurrentHashMap<>();
+
+    private static class UserStatus {
+        final Integer status;
+        final String role;
+        final long timestamp;
+
+        UserStatus(Integer status, String role) {
+            this.status = status;
+            this.role = role;
+            this.timestamp = System.currentTimeMillis();
+        }
+
+        boolean isExpired() {
+            return System.currentTimeMillis() - timestamp > CACHE_EXPIRE_MILLIS;
+        }
+    }
 
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain)
@@ -36,15 +59,32 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
         if (StringUtils.hasText(token) && jwtUtil.validateToken(token)) {
             Long userId = jwtUtil.getUserIdFromToken(token);
+            String cacheKey = String.valueOf(userId);
 
-            User user = userMapper.selectById(userId);
-            if (user == null || user.getStatus() == null || user.getStatus() != 1) {
+            UserStatus cached = userStatusCache.get(cacheKey);
+            UserStatus userStatus;
+
+            if (cached != null && !cached.isExpired()) {
+                userStatus = cached;
+            } else {
+                User user = userMapper.selectById(userId);
+                if (user == null || user.getStatus() == null || user.getStatus() != 1) {
+                    filterChain.doFilter(request, response);
+                    return;
+                }
+                userStatus = new UserStatus(user.getStatus(), user.getRole());
+                userStatusCache.put(cacheKey, userStatus);
+            }
+
+            if (userStatus.status == null || userStatus.status != 1) {
                 filterChain.doFilter(request, response);
                 return;
             }
 
-            String role = "ADMIN".equalsIgnoreCase(user.getRole()) ? "ROLE_ADMIN" : "ROLE_USER";
-            List<SimpleGrantedAuthority> authorities = Collections.singletonList(new SimpleGrantedAuthority(role));
+            UserRole userRole = UserRole.fromString(userStatus.role);
+            List<SimpleGrantedAuthority> authorities = Collections.singletonList(
+                    new SimpleGrantedAuthority(userRole.getAuthority())
+            );
             UsernamePasswordAuthenticationToken authentication = new UsernamePasswordAuthenticationToken(
                     userId,
                     null,
@@ -63,5 +103,18 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             return bearerToken.substring(BEARER_PREFIX.length());
         }
         return null;
+    }
+
+    @Scheduled(fixedRate = 300000)
+    public void cleanExpiredCache() {
+        List<String> expiredKeys = new ArrayList<>();
+        userStatusCache.forEach((key, status) -> {
+            if (status.isExpired()) {
+                expiredKeys.add(key);
+            }
+        });
+        for (String key : expiredKeys) {
+            userStatusCache.remove(key);
+        }
     }
 }

@@ -90,7 +90,7 @@ const stats = ref({
   interviewCount: 0,
   avgScore: 0,
   resumeCount: 0,
-  studyDays: 1
+  studyDays: 0
 })
 const recentSessions = ref([])
 
@@ -99,9 +99,12 @@ async function loadData() {
   try {
     let sessionsData = []
     let resumesData = []
+    let sessionsTotal = 0
     try {
-      const sessionsRes = await interviewApi.getSessions()
-      sessionsData = sessionsRes.data || []
+      const sessionsRes = await interviewApi.getSessions(1, 1000)
+      const sessionsPage = sessionsRes.data || {}
+      sessionsData = sessionsPage.records || []
+      sessionsTotal = sessionsPage.total || 0
     } catch { /* ignore */ }
     try {
       const resumesRes = await resumeApi.getList()
@@ -109,7 +112,7 @@ async function loadData() {
     } catch { /* ignore */ }
 
     recentSessions.value = sessionsData.slice(0, 5)
-    stats.value.interviewCount = sessionsData.length
+    stats.value.interviewCount = sessionsTotal
     stats.value.resumeCount = resumesData.length
 
     const finishedSessions = sessionsData.filter(s => s.totalScore)
@@ -117,6 +120,11 @@ async function loadData() {
       const total = finishedSessions.reduce((sum, s) => sum + s.totalScore, 0)
       stats.value.avgScore = total / finishedSessions.length
     }
+
+    try {
+      const studyDaysRes = await interviewApi.getStudyDays()
+      stats.value.studyDays = studyDaysRes.data || 0
+    } catch { /* ignore */ }
   } finally {
     loading.value = false
   }

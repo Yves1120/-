@@ -21,6 +21,8 @@ public class Resume {
 
     private String fileType;
 
+    private String fileHash;
+
     private String parsedContent;
 
     private String aiAnalysis;

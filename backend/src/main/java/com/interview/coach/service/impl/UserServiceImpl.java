@@ -2,6 +2,7 @@ package com.interview.coach.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
+import com.interview.coach.common.UserRole;
 import com.interview.coach.dto.LoginRequest;
 import com.interview.coach.dto.LoginResponse;
 import com.interview.coach.dto.RegisterRequest;
@@ -53,6 +54,14 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
 
     @Override
     public void register(RegisterRequest request) {
+        if (request.getPassword() == null || request.getPassword().length() < 6) {
+            throw new RuntimeException("密码长度不能少于6位");
+        }
+
+        if (request.getEmail() != null && !request.getEmail().matches("^[A-Za-z0-9+_.-]+@[A-Za-z0-9.-]+$")) {
+            throw new RuntimeException("邮箱格式不正确");
+        }
+
         LambdaQueryWrapper<User> wrapper = new LambdaQueryWrapper<>();
         wrapper.eq(User::getUsername, request.getUsername());
         if (count(wrapper) > 0) {
@@ -72,7 +81,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
         user.setPassword(passwordEncoder.encode(request.getPassword()));
         user.setEmail(request.getEmail());
         user.setNickname(request.getNickname() != null ? request.getNickname() : request.getUsername());
-        user.setRole("USER");
+        user.setRole(UserRole.USER.getValue());
         user.setStatus(1);
         save(user);
     }

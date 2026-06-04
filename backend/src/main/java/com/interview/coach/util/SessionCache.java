@@ -2,6 +2,7 @@ package com.interview.coach.util;
 
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 
 public class SessionCache {
 
@@ -23,13 +24,15 @@ public class SessionCache {
     }
 
     public static String get(String key) {
-        CacheEntry entry = cache.get(key);
-        if (entry == null) return null;
-        if (entry.isExpired()) {
-            cache.remove(key);
-            return null;
-        }
-        return entry.value;
+        AtomicReference<String> result = new AtomicReference<>(null);
+        cache.computeIfPresent(key, (k, entry) -> {
+            if (entry.isExpired()) {
+                return null; // removes the entry atomically
+            }
+            result.set(entry.value);
+            return entry; // keeps the entry
+        });
+        return result.get();
     }
 
     public static void set(String key, String value) {
@@ -45,11 +48,43 @@ public class SessionCache {
     }
 
     public static boolean exists(String key) {
-        String value = get(key);
-        return value != null;
+        return get(key) != null;
     }
 
     public static void cleanExpired() {
         cache.entrySet().removeIf(entry -> entry.getValue().isExpired());
+    }
+
+    private static String questionKey(Long sessionId) {
+        return "interview:session:" + sessionId + ":currentQuestion";
+    }
+
+    private static String countKey(Long sessionId) {
+        return "interview:session:" + sessionId + ":questionCount";
+    }
+
+    public static void setCurrentQuestion(Long sessionId, String question) {
+        set(questionKey(sessionId), question);
+    }
+
+    public static String getCurrentQuestion(Long sessionId) {
+        return get(questionKey(sessionId));
+    }
+
+    public static void deleteCurrentQuestion(Long sessionId) {
+        delete(questionKey(sessionId));
+    }
+
+    public static void setQuestionCount(Long sessionId, int count) {
+        set(countKey(sessionId), String.valueOf(count));
+    }
+
+    public static int getQuestionCount(Long sessionId) {
+        String countStr = get(countKey(sessionId));
+        return countStr != null ? Integer.parseInt(countStr) : 1;
+    }
+
+    public static void deleteQuestionCount(Long sessionId) {
+        delete(countKey(sessionId));
     }
 }

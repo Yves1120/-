@@ -65,11 +65,8 @@ public class SkillController {
     }
 
     @DeleteMapping("/{id}")
-    public Result<String> delete(@PathVariable Long id) {
-        Skill skill = skillService.getSkillDetail(id).getData();
-        if (skill == null) {
-            return Result.error("Skill不存在");
-        }
-        return Result.success("删除成功");
+    public Result<String> delete(@PathVariable Long id, Authentication authentication) {
+        Long userId = (Long) authentication.getPrincipal();
+        return skillService.deleteSkill(id, userId);
     }
 }

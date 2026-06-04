@@ -29,6 +29,8 @@ public class InterviewSession {
 
     private String suggestions;
 
+    private String dataSignature;
+
     private LocalDateTime startTime;
 
     private LocalDateTime endTime;

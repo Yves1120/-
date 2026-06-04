@@ -48,13 +48,15 @@ CREATE TABLE IF NOT EXISTS `resume` (
   `file_path` VARCHAR(255) COMMENT '文件路径',
   `file_size` BIGINT COMMENT '文件大小',
   `file_type` VARCHAR(20) COMMENT '文件类型',
+  `file_hash` VARCHAR(64) COMMENT '文件MD5哈希',
   `parsed_content` TEXT COMMENT '解析后的内容',
   `ai_analysis` TEXT COMMENT 'AI分析结果',
   `score` INT COMMENT '简历评分',
   `create_time` DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
   `update_time` DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
   `deleted` INT DEFAULT 0 COMMENT '逻辑删除：0-未删除，1-已删除',
-  INDEX idx_user_id (`user_id`)
+  INDEX idx_user_id (`user_id`),
+  INDEX idx_file_hash (`user_id`, `file_hash`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='简历表';
 
 -- 面试会话表
@@ -69,13 +71,15 @@ CREATE TABLE IF NOT EXISTS `interview_session` (
   `total_score` INT COMMENT '综合评分',
   `summary` TEXT COMMENT '面试总结',
   `suggestions` TEXT COMMENT '改进建议',
+  `data_signature` VARCHAR(255) COMMENT '数据签名',
   `start_time` DATETIME COMMENT '开始时间',
   `end_time` DATETIME COMMENT '结束时间',
   `create_time` DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
   `update_time` DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
   `deleted` INT DEFAULT 0 COMMENT '逻辑删除：0-未删除，1-已删除',
   INDEX idx_user_id (`user_id`),
-  INDEX idx_session_status (`session_status`)
+  INDEX idx_session_status (`session_status`),
+  INDEX idx_user_status (`user_id`, `session_status`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='面试会话表';
 
 -- 面试记录表
@@ -89,12 +93,92 @@ CREATE TABLE IF NOT EXISTS `interview_record` (
   `ai_feedback` TEXT COMMENT 'AI反馈',
   `score` INT COMMENT '得分',
   `reference_answer` TEXT COMMENT '参考答案',
+  `data_signature` VARCHAR(255) COMMENT '数据签名',
   `create_time` DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
   `update_time` DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
   `deleted` INT DEFAULT 0 COMMENT '逻辑删除：0-未删除，1-已删除',
   INDEX idx_session_id (`session_id`),
-  INDEX idx_user_id (`user_id`)
+  INDEX idx_user_id (`user_id`),
+  INDEX idx_session_question (`session_id`, `question_number`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='面试记录表';
+
+-- Skill技能表
+CREATE TABLE IF NOT EXISTS `skill` (
+  `id` BIGINT AUTO_INCREMENT PRIMARY KEY COMMENT 'Skill ID',
+  `name` VARCHAR(100) NOT NULL COMMENT '名称',
+  `category` VARCHAR(50) COMMENT '分类',
+  `tags` VARCHAR(255) COMMENT '标签',
+  `description` TEXT COMMENT '描述',
+  `prompt_template` TEXT COMMENT '提示词模板',
+  `version` VARCHAR(20) DEFAULT 'v1.0.0' COMMENT '版本号',
+  `status` VARCHAR(20) DEFAULT 'DRAFT' COMMENT '状态: DRAFT/REVIEWING/PUBLISHED/DEPRECATED',
+  `created_by` BIGINT COMMENT '创建者用户ID',
+  `published_at` DATETIME COMMENT '发布时间',
+  `create_time` DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `update_time` DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  INDEX idx_status (`status`),
+  INDEX idx_category (`category`),
+  INDEX idx_created_by (`created_by`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Skill技能表';
+
+-- Skill版本表
+CREATE TABLE IF NOT EXISTS `skill_version` (
+  `id` BIGINT AUTO_INCREMENT PRIMARY KEY COMMENT '版本ID',
+  `skill_id` BIGINT NOT NULL COMMENT 'Skill ID',
+  `version` VARCHAR(20) NOT NULL COMMENT '版本号',
+  `prompt_template` TEXT COMMENT '提示词模板',
+  `change_log` VARCHAR(500) COMMENT '变更日志',
+  `updated_by` BIGINT COMMENT '更新者用户ID',
+  `create_time` DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  INDEX idx_skill_id (`skill_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Skill版本表';
+
+-- 知识库文章表
+CREATE TABLE IF NOT EXISTS `knowledge_article` (
+  `id` BIGINT AUTO_INCREMENT PRIMARY KEY COMMENT '文章ID',
+  `title` VARCHAR(200) NOT NULL COMMENT '标题',
+  `content` TEXT COMMENT '内容',
+  `category` VARCHAR(50) COMMENT '分类',
+  `position` VARCHAR(100) COMMENT '岗位',
+  `difficulty` VARCHAR(20) COMMENT '难度: easy/medium/hard',
+  `tags` VARCHAR(255) COMMENT '标签',
+  `like_count` INT DEFAULT 0 COMMENT '点赞数',
+  `author_name` VARCHAR(50) COMMENT '作者名',
+  `create_time` DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `update_time` DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` INT DEFAULT 0 COMMENT '逻辑删除',
+  INDEX idx_position_difficulty (`position`, `difficulty`),
+  INDEX idx_category (`category`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='知识库文章表';
+
+-- 审计日志表
+CREATE TABLE IF NOT EXISTS `audit_log` (
+  `id` BIGINT AUTO_INCREMENT PRIMARY KEY COMMENT '日志ID',
+  `user_id` BIGINT COMMENT '用户ID',
+  `username` VARCHAR(50) COMMENT '用户名',
+  `operation` VARCHAR(200) COMMENT '操作描述',
+  `target` VARCHAR(200) COMMENT '操作目标',
+  `result` VARCHAR(20) COMMENT '结果: SUCCESS/FAILURE',
+  `client_ip` VARCHAR(50) COMMENT '客户端IP',
+  `create_time` DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  INDEX idx_user_id (`user_id`),
+  INDEX idx_create_time (`create_time`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='审计日志表';
+
+-- Token使用统计表
+CREATE TABLE IF NOT EXISTS `token_usage` (
+  `id` BIGINT AUTO_INCREMENT PRIMARY KEY COMMENT '记录ID',
+  `user_id` BIGINT COMMENT '用户ID',
+  `model` VARCHAR(50) COMMENT '模型名称',
+  `prompt_tokens` INT DEFAULT 0 COMMENT '输入Token数',
+  `completion_tokens` INT DEFAULT 0 COMMENT '输出Token数',
+  `total_tokens` INT DEFAULT 0 COMMENT '总Token数',
+  `cost` DECIMAL(10,6) COMMENT '费用',
+  `purpose` VARCHAR(100) COMMENT '用途',
+  `create_time` DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  INDEX idx_user_id (`user_id`),
+  INDEX idx_create_time (`create_time`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Token使用统计表';
 
 -- ============================================
 -- 初始化数据：预设面试岗位

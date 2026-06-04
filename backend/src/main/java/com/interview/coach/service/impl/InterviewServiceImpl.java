@@ -1,29 +1,41 @@
 package com.interview.coach.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.metadata.IPage;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import cn.hutool.json.JSONObject;
 import cn.hutool.json.JSONUtil;
+import com.interview.coach.common.DifficultyLevel;
+import com.interview.coach.common.SessionStatus;
 import com.interview.coach.entity.*;
 import com.interview.coach.mapper.*;
 import com.interview.coach.service.*;
+import com.interview.coach.util.DataSignatureUtil;
 import com.interview.coach.util.SessionCache;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 @Service
 @RequiredArgsConstructor
 @Slf4j
 public class InterviewServiceImpl extends ServiceImpl<InterviewSessionMapper, InterviewSession> implements InterviewService {
 
+    private static final int SCORE_THRESHOLD_HIGH = 80;
+    private static final int SCORE_THRESHOLD_LOW = 30;
+
     private final AiService aiService;
     private final JobPositionService jobPositionService;
     private final InterviewRecordService interviewRecordService;
     private final ResumeService resumeService;
+    private final DataSignatureUtil dataSignatureUtil;
 
     @Override
     public InterviewSession startInterview(Long userId, Long positionId, Long resumeId, String difficulty) {
@@ -38,7 +50,7 @@ public class InterviewServiceImpl extends ServiceImpl<InterviewSessionMapper, In
         session.setPositionId(positionId);
         session.setPositionName(position.getName());
         session.setDifficulty(difficulty);
-        session.setSessionStatus("IN_PROGRESS");
+        session.setSessionStatus(SessionStatus.IN_PROGRESS.getValue());
         session.setStartTime(LocalDateTime.now());
         save(session);
 
@@ -51,21 +63,23 @@ public class InterviewServiceImpl extends ServiceImpl<InterviewSessionMapper, In
         }
 
         String firstQuestion = aiService.generateInterviewQuestion(position.getName(), difficulty, resumeContent);
-        SessionCache.set("interview:session:" + session.getId() + ":currentQuestion", firstQuestion);
-        SessionCache.set("interview:session:" + session.getId() + ":questionCount", "1");
+        SessionCache.setCurrentQuestion(session.getId(), firstQuestion);
+        SessionCache.setQuestionCount(session.getId(), 1);
 
         return session;
     }
 
     @Override
     public String getNextQuestion(Long sessionId) {
-        String key = "interview:session:" + sessionId + ":currentQuestion";
-        String question = SessionCache.get(key);
+        String question = SessionCache.getCurrentQuestion(sessionId);
         if (question != null) {
             return question;
         }
         InterviewSession session = getById(sessionId);
-        if (!"IN_PROGRESS".equals(session.getSessionStatus())) {
+        if (session == null) {
+            throw new RuntimeException("面试会话不存在");
+        }
+        if (!SessionStatus.IN_PROGRESS.getValue().equals(session.getSessionStatus())) {
             throw new RuntimeException("面试已结束");
         }
         JobPosition position = jobPositionService.getById(session.getPositionId());
@@ -77,39 +91,43 @@ public class InterviewServiceImpl extends ServiceImpl<InterviewSessionMapper, In
             }
         }
         question = aiService.generateInterviewQuestion(position.getName(), session.getDifficulty(), resumeContent);
-        SessionCache.set(key, question);
+        SessionCache.setCurrentQuestion(sessionId, question);
         return question;
     }
 
     @Override
+    @Transactional
     public InterviewRecord submitAnswer(Long sessionId, String answer) {
         InterviewSession session = getById(sessionId);
-        if (!"IN_PROGRESS".equals(session.getSessionStatus())) {
+        if (session == null || !SessionStatus.IN_PROGRESS.getValue().equals(session.getSessionStatus())) {
             throw new RuntimeException("面试已结束");
         }
 
-        String questionKey = "interview:session:" + sessionId + ":currentQuestion";
-        String question = SessionCache.get(questionKey);
+        String question = SessionCache.getCurrentQuestion(sessionId);
         if (question == null) {
             throw new RuntimeException("没有待回答的问题");
         }
 
-        String countKey = "interview:session:" + sessionId + ":questionCount";
-        String countStr = SessionCache.get(countKey);
-        int questionCount = countStr != null ? Integer.parseInt(countStr) : 1;
+        int questionCount = SessionCache.getQuestionCount(sessionId);
 
         String aiResult = aiService.evaluateAnswer(question, answer);
-        Integer score = 80;
-        String feedback = "回答不错";
-        String referenceAnswer = "参考答案";
+        Integer score = null;
+        String feedback = "AI评价结果解析失败";
+        String referenceAnswer = "";
+        String answerType = "ANSWER";
 
         try {
             JSONObject json = JSONUtil.parseObj(aiResult);
-            score = json.getInt("score", 80);
+            score = json.getInt("score", 0);
             feedback = json.getStr("feedback", "评价内容");
-            referenceAnswer = json.getStr("referenceAnswer", "参考答案");
+            referenceAnswer = json.getStr("referenceAnswer", "");
+            answerType = json.getStr("answerType", "ANSWER");
         } catch (Exception e) {
-            log.warn("AI评价结果JSON解析失败，使用默认值", e);
+            log.warn("AI评价结果JSON解析失败，原始返回：{}", aiResult, e);
+        }
+
+        if ("QUESTION".equals(answerType)) {
+            score = null;
         }
 
         InterviewRecord record = new InterviewRecord();
@@ -121,18 +139,58 @@ public class InterviewServiceImpl extends ServiceImpl<InterviewSessionMapper, In
         record.setAiFeedback(feedback);
         record.setScore(score);
         record.setReferenceAnswer(referenceAnswer);
+        dataSignatureUtil.signRecord(record);
         interviewRecordService.save(record);
 
-        SessionCache.delete(questionKey);
-        SessionCache.set(countKey, String.valueOf(questionCount + 1));
+        if (!"QUESTION".equals(answerType)) {
+            String currentDifficulty = session.getDifficulty();
+            String newDifficulty = calculateGradualDifficulty(currentDifficulty, score, answerType);
+            if (!currentDifficulty.equals(newDifficulty)) {
+                session.setDifficulty(newDifficulty);
+                updateById(session);
+            }
+            SessionCache.deleteCurrentQuestion(sessionId);
+            SessionCache.setQuestionCount(sessionId, questionCount + 1);
+        }
 
         return record;
     }
 
+    private String calculateGradualDifficulty(String currentDifficulty, Integer score, String answerType) {
+        DifficultyLevel current = DifficultyLevel.fromString(currentDifficulty);
+
+        if ("SKIP".equals(answerType)) {
+            return switch (current) {
+                case HARD -> DifficultyLevel.MEDIUM.getValue();
+                case MEDIUM -> DifficultyLevel.EASY.getValue();
+                default -> currentDifficulty;
+            };
+        }
+
+        if (score == null) return currentDifficulty;
+
+        if (score >= SCORE_THRESHOLD_HIGH) {
+            return switch (current) {
+                case EASY -> DifficultyLevel.MEDIUM.getValue();
+                case MEDIUM -> DifficultyLevel.HARD.getValue();
+                default -> currentDifficulty;
+            };
+        } else if (score < SCORE_THRESHOLD_LOW) {
+            return switch (current) {
+                case HARD -> DifficultyLevel.MEDIUM.getValue();
+                case MEDIUM -> DifficultyLevel.EASY.getValue();
+                default -> currentDifficulty;
+            };
+        }
+
+        return currentDifficulty;
+    }
+
     @Override
+    @Transactional
     public InterviewSession finishInterview(Long sessionId) {
         InterviewSession session = getById(sessionId);
-        if (!"IN_PROGRESS".equals(session.getSessionStatus())) {
+        if (session == null || !SessionStatus.IN_PROGRESS.getValue().equals(session.getSessionStatus())) {
             throw new RuntimeException("面试已结束");
         }
 
@@ -147,15 +205,16 @@ public class InterviewServiceImpl extends ServiceImpl<InterviewSessionMapper, In
         }
         int avgScore = count > 0 ? totalScore / count : 0;
 
-        session.setSessionStatus("COMPLETED");
+        session.setSessionStatus(SessionStatus.COMPLETED.getValue());
         session.setTotalScore(avgScore);
         session.setEndTime(LocalDateTime.now());
         session.setSummary("面试结束，共" + count + "道题，平均分" + avgScore + "分");
         session.setSuggestions("继续加油");
+        dataSignatureUtil.signSession(session);
         updateById(session);
 
-        SessionCache.delete("interview:session:" + sessionId + ":currentQuestion");
-        SessionCache.delete("interview:session:" + sessionId + ":questionCount");
+        SessionCache.deleteCurrentQuestion(sessionId);
+        SessionCache.deleteQuestionCount(sessionId);
 
         return session;
     }
@@ -169,6 +228,20 @@ public class InterviewServiceImpl extends ServiceImpl<InterviewSessionMapper, In
     }
 
     @Override
+    public Map<String, Object> getUserSessions(Long userId, int page, int size) {
+        LambdaQueryWrapper<InterviewSession> wrapper = new LambdaQueryWrapper<>();
+        wrapper.eq(InterviewSession::getUserId, userId);
+        wrapper.orderByDesc(InterviewSession::getCreateTime);
+        IPage<InterviewSession> result = page(new Page<>(page, size), wrapper);
+        Map<String, Object> data = new HashMap<>();
+        data.put("records", result.getRecords());
+        data.put("total", result.getTotal());
+        data.put("current", result.getCurrent());
+        data.put("size", result.getSize());
+        return data;
+    }
+
+    @Override
     public List<InterviewRecord> getSessionRecords(Long sessionId) {
         LambdaQueryWrapper<InterviewRecord> wrapper = new LambdaQueryWrapper<>();
         wrapper.eq(InterviewRecord::getSessionId, sessionId);
@@ -177,6 +250,7 @@ public class InterviewServiceImpl extends ServiceImpl<InterviewSessionMapper, In
     }
 
     @Override
+    @Transactional
     public void deleteSession(Long sessionId, Long userId) {
         InterviewSession session = getById(sessionId);
         if (session == null || !session.getUserId().equals(userId)) {
@@ -186,5 +260,31 @@ public class InterviewServiceImpl extends ServiceImpl<InterviewSessionMapper, In
         recordWrapper.eq(InterviewRecord::getSessionId, sessionId);
         interviewRecordService.remove(recordWrapper);
         removeById(sessionId);
+    }
+
+    @Override
+    public int getStudyDays(Long userId) {
+        LambdaQueryWrapper<InterviewSession> wrapper = new LambdaQueryWrapper<>();
+        wrapper.eq(InterviewSession::getUserId, userId)
+               .select(InterviewSession::getCreateTime);
+        List<InterviewSession> sessions = list(wrapper);
+        long distinctDays = sessions.stream()
+                .filter(s -> s.getCreateTime() != null)
+                .map(s -> s.getCreateTime().toLocalDate())
+                .distinct()
+                .count();
+        return (int) distinctDays;
+    }
+
+    @Override
+    public Map<String, Object> verifySessionSignature(Long sessionId) {
+        InterviewSession session = getById(sessionId);
+        return dataSignatureUtil.verifySession(session);
+    }
+
+    @Override
+    public Map<String, Object> verifyRecordSignature(Long recordId) {
+        InterviewRecord record = interviewRecordService.getById(recordId);
+        return dataSignatureUtil.verifyRecord(record);
     }
 }

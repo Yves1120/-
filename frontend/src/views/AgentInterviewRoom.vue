@@ -16,7 +16,7 @@
             <div :class="['message-bubble', msg.role === 'user' ? 'bubble-user' : 'bubble-ai']">
               <div v-if="msg.role === 'ai'" class="bubble-label">面试官</div>
               <div v-if="msg.role === 'user'" class="bubble-label">我</div>
-              <div class="bubble-content" v-html="formatMessage(msg.content)"></div>
+              <div class="bubble-content" style="white-space: pre-wrap">{{ msg.content }}</div>
               <div v-if="msg.codeResult" class="code-result">
                 <div class="code-result-title">代码运行结果</div>
                 <pre>{{ msg.codeResult }}</pre>
@@ -81,6 +81,7 @@
           >
             {{ difficultyLabel }}
           </el-tag>
+          <span v-if="difficultyChanged" class="difficulty-change-hint">已调整</span>
         </div>
         <div class="info-item">
           <span class="info-label">已回答问题</span>
@@ -166,7 +167,7 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, nextTick } from 'vue'
+import { ref, computed, onMounted, onBeforeUnmount, nextTick } from 'vue'
 import { useRouter, useRoute, onBeforeRouteLeave } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Loading } from '@element-plus/icons-vue'
@@ -179,6 +180,7 @@ const positionId = route.query.positionId
 const positionName = route.query.positionName || ''
 const difficulty = ref(route.query.difficulty || 'MEDIUM')
 const existingSessionId = route.query.sessionId || ''
+const resumeId = route.query.resumeId || ''
 
 const sessionId = ref('')
 const interviewFinished = ref(false)
@@ -197,6 +199,9 @@ const questionCount = ref(0)
 const summaryVisible = ref(false)
 const summaryData = ref({})
 
+const difficultyChanged = ref(false)
+const difficultyTimer = ref(null)
+
 const difficultyLabel = computed(() => {
   const map = { EASY: '简单', MEDIUM: '中等', HARD: '困难' }
   return map[difficulty.value] || '中等'
@@ -206,21 +211,6 @@ const difficultyTagType = computed(() => {
   const map = { EASY: 'success', MEDIUM: 'warning', HARD: 'danger' }
   return map[difficulty.value] || 'warning'
 })
-
-function escapeHtml(text) {
-  if (!text) return ''
-  return text
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#039;')
-}
-
-function formatMessage(content) {
-  if (!content) return ''
-  return escapeHtml(content).replace(/\n/g, '<br/>')
-}
 
 function scrollToBottom() {
   nextTick(() => {
@@ -260,7 +250,8 @@ async function startSession() {
     const res = await agentAPI.startInterview({
       positionId,
       positionName,
-      difficulty: difficulty.value
+      difficulty: difficulty.value,
+      resumeId: resumeId || undefined
     })
     const sessionData = res.data.session || res.data
     sessionId.value = sessionData.id || sessionData.sessionId
@@ -272,8 +263,9 @@ async function startSession() {
       })
     }
     scrollToBottom()
-  } catch {
-    ElMessage.error('启动面试失败，请重试')
+  } catch (err) {
+    const errorMsg = err?.response?.data?.message || err?.message || '启动面试失败'
+    ElMessage.error(errorMsg)
   } finally {
     loading.value = false
   }
@@ -296,12 +288,19 @@ async function sendMessage() {
       role: 'ai',
       content: aiReply
     })
-    if (res.data.difficulty) {
-      difficulty.value = res.data.difficulty
+
+    const oldDifficulty = difficulty.value
+    const newDifficulty = detectDifficultyChange(aiReply, oldDifficulty)
+    if (newDifficulty !== oldDifficulty) {
+      difficulty.value = newDifficulty
+      difficultyChanged.value = true
+      clearTimeout(difficultyTimer.value)
+      difficultyTimer.value = setTimeout(() => { difficultyChanged.value = false }, 3000)
     }
-  } catch {
-    ElMessage.error('发送失败，请重试')
-    messages.value.push({ role: 'ai', content: '抱歉，出现了异常，请重新回答。' })
+  } catch (err) {
+    const errorMsg = err?.response?.data?.message || err?.message || '网络错误'
+    ElMessage.error(errorMsg)
+    messages.value.push({ role: 'ai', content: errorMsg })
   } finally {
     loading.value = false
     scrollToBottom()
@@ -329,9 +328,10 @@ async function submitCode() {
       codeResult: (typeof res.data === 'object') ? (res.data.result || res.data.output || null) : null
     })
     codeContent.value = ''
-  } catch {
-    ElMessage.error('代码提交失败')
-    messages.value.push({ role: 'ai', content: '代码提交出现异常，请重试。' })
+  } catch (err) {
+    const errorMsg = err?.response?.data?.message || err?.message || '网络错误'
+    ElMessage.error(errorMsg)
+    messages.value.push({ role: 'ai', content: errorMsg })
   } finally {
     codeSubmitting.value = false
     scrollToBottom()
@@ -356,8 +356,9 @@ async function finishInterview() {
     summaryData.value = res.data || {}
     interviewFinished.value = true
     summaryVisible.value = true
-  } catch {
-    ElMessage.error('结束面试失败')
+  } catch (err) {
+    const errorMsg = err?.response?.data?.message || err?.message || '结束面试失败'
+    ElMessage.error(errorMsg)
   } finally {
     finishLoading.value = false
   }
@@ -366,6 +367,24 @@ async function finishInterview() {
 function goToHistory() {
   summaryVisible.value = false
   router.push('/dashboard')
+}
+
+function detectDifficultyChange(aiReply, currentDifficulty) {
+  if (!aiReply) return currentDifficulty
+  const replyLower = aiReply.toLowerCase()
+  const difficultyKeywords = {
+    EASY: ['难度调整为简单', '调整为简单', '降低到简单', '降为简单', '难度：简单', '难度已调整为简单'],
+    MEDIUM: ['难度调整为中等', '调整为中等', '降低到中等', '升到中等', '难度：中等', '难度已调整为中等'],
+    HARD: ['难度调整为困难', '调整为困难', '升到困难', '升为困难', '难度：困难', '难度已调整为困难']
+  }
+  for (const [level, keywords] of Object.entries(difficultyKeywords)) {
+    for (const keyword of keywords) {
+      if (replyLower.includes(keyword)) {
+        return level
+      }
+    }
+  }
+  return currentDifficulty
 }
 
 function getScoreClass(score) {
@@ -378,11 +397,17 @@ function getScoreClass(score) {
 onBeforeRouteLeave(async (to, from, next) => {
   if (sessionId.value && !interviewFinished.value) {
     try {
-      await ElMessageBox.confirm('面试正在进行中，确定要离开吗？离开后可从面试历史中继续。', '离开面试', {
+      await ElMessageBox.confirm('面试正在进行中，确定要离开吗？离开后将自动结束本次面试。', '离开面试', {
         confirmButtonText: '确定离开',
         cancelButtonText: '继续面试',
         type: 'warning'
       })
+      try {
+        await agentAPI.finishInterview(sessionId.value)
+        interviewFinished.value = true
+      } catch {
+        // ignore finish error on leave
+      }
       next()
     } catch {
       next(false)
@@ -393,6 +418,9 @@ onBeforeRouteLeave(async (to, from, next) => {
 })
 
 onMounted(startSession)
+onBeforeUnmount(() => {
+  if (difficultyTimer.value) clearTimeout(difficultyTimer.value)
+})
 </script>
 
 <style scoped>
@@ -650,6 +678,19 @@ onMounted(startSession)
   color: #4fc3f7;
   font-size: 18px;
   font-weight: 700;
+}
+
+.difficulty-change-hint {
+  color: #4fc3f7;
+  font-size: 12px;
+  margin-left: 8px;
+  animation: fadeHint 3s ease forwards;
+}
+
+@keyframes fadeHint {
+  0% { opacity: 1; }
+  70% { opacity: 1; }
+  100% { opacity: 0; }
 }
 
 .code-card :deep(.el-textarea__inner) {

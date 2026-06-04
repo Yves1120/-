@@ -17,7 +17,7 @@
               <el-input v-model="loginForm.password" type="password" placeholder="请输入密码" show-password />
             </el-form-item>
             <el-form-item>
-              <el-button type="primary" @click="handleLogin" :loading="loading" style="width: 100%">
+              <el-button type="primary" @click="handleLogin" :loading="loginLoading" style="width: 100%">
                 登录
               </el-button>
             </el-form-item>
@@ -38,7 +38,7 @@
               <el-input v-model="registerForm.nickname" placeholder="请输入昵称" />
             </el-form-item>
             <el-form-item>
-              <el-button type="primary" @click="handleRegister" :loading="loading" style="width: 100%">
+              <el-button type="primary" @click="handleRegister" :loading="registerLoading" style="width: 100%">
                 注册
               </el-button>
             </el-form-item>
@@ -60,7 +60,8 @@ const router = useRouter()
 const userStore = useUserStore()
 
 const activeTab = ref('login')
-const loading = ref(false)
+const loginLoading = ref(false)
+const registerLoading = ref(false)
 const loginForm = reactive({
   username: '',
   password: ''
@@ -77,7 +78,7 @@ async function handleLogin() {
     ElMessage.warning('请填写完整信息')
     return
   }
-  loading.value = true
+  loginLoading.value = true
   try {
     const res = await authApi.login(loginForm)
     userStore.setToken(res.data.token)
@@ -85,7 +86,7 @@ async function handleLogin() {
     ElMessage.success('登录成功')
     router.push('/')
   } finally {
-    loading.value = false
+    loginLoading.value = false
   }
 }
 
@@ -94,13 +95,13 @@ async function handleRegister() {
     ElMessage.warning('请填写完整信息')
     return
   }
-  loading.value = true
+  registerLoading.value = true
   try {
     await authApi.register(registerForm)
     ElMessage.success('注册成功，请登录')
     activeTab.value = 'login'
   } finally {
-    loading.value = false
+    registerLoading.value = false
   }
 }
 </script>

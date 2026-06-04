@@ -1,5 +1,12 @@
 server:
   port: 8081
+  tomcat:
+    threads:
+      max: 400
+      min-spare: 20
+    max-connections: 800
+    accept-count: 200
+    connection-timeout: 30000
 
 spring:
   application:
@@ -14,8 +21,9 @@ spring:
   datasource:
     driver-class-name: com.mysql.cj.jdbc.Driver
     url: jdbc:mysql://localhost:3306/interview_coach?useUnicode=true&characterEncoding=utf-8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
-    username: root
-    password: 123456
+    username: ${DB_USERNAME:root}
+    # 生产环境请通过环境变量设置 DB_PASSWORD，不要使用默认值
+    password: ${DB_PASSWORD:123456}
 
   data:
     redis:
@@ -31,7 +39,6 @@ spring:
       max-request-size: 20MB
 
 mybatis-plus:
-  mapper-locations: classpath:mapper/*.xml
   global-config:
     db-config:
       id-type: auto
@@ -40,10 +47,10 @@ mybatis-plus:
       logic-not-delete-value: 0
   configuration:
     map-underscore-to-camel-case: true
-    log-impl: org.apache.ibatis.logging.stdout.StdOutImpl
 
 jwt:
-  secret: interview-coach-jwt-secret-key-2024-very-long-secret
+  # 生产环境请通过环境变量设置 JWT_SECRET，不要使用默认值
+  secret: ${JWT_SECRET:interview-coach-jwt-secret-key-2024-very-long-secret}
   expiration: 86400000
 
 ai:
@@ -62,9 +69,48 @@ agent:
   api-key: ${DASHSCOPE_API_KEY:}
   model-name: qwen-plus
   max-memory-messages: 20
+  max-tool-iterations: 8
+  max-same-tool-calls: 2
+  session-expire-minutes: 30
+  max-sessions: 500
   temperature: 0.7
+  timeout-seconds: 90
+  thread-pool:
+    core-size: 10
+    max-size: 50
+    queue-capacity: 100
+    keep-alive-seconds: 60
+  embedding:
+    model: text-embedding-v3
+    dimension: 1024
+
+difficulty:
+  threshold:
+    hard: 80
+    medium: 50
+  session-expire-minutes: 30
+
+file:
+  upload:
+    path: ./uploads
+    max-size-mb: 20
+    allowed-extensions: pdf,docx,doc
+
+data:
+  signature:
+    # 生产环境请通过环境变量设置 DATA_SIGNATURE_SECRET，不要使用默认值
+    secret: ${DATA_SIGNATURE_SECRET:interview-coach-data-signature-secret-2024}
 
 knife4j:
   enable: true
   setting:
     language: zh_cn
+
+---
+spring:
+  config:
+    activate:
+      on-profile: local
+mybatis-plus:
+  configuration:
+    log-impl: org.apache.ibatis.logging.stdout.StdOutImpl

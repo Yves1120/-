@@ -27,6 +27,7 @@ public class DataInitializer implements CommandLineRunner {
     @Override
     public void run(String... args) throws Exception {
         initTables();
+        runMigrations();
         initAdminUser();
         initJobPositions();
     }
@@ -76,6 +77,7 @@ public class DataInitializer implements CommandLineRunner {
                   `file_path` VARCHAR(255) COMMENT '文件路径',
                   `file_size` BIGINT COMMENT '文件大小',
                   `file_type` VARCHAR(20) COMMENT '文件类型',
+                  `file_hash` VARCHAR(64) COMMENT '文件MD5哈希',
                   `parsed_content` TEXT COMMENT '解析后的内容',
                   `ai_analysis` TEXT COMMENT 'AI分析结果',
                   `score` INT COMMENT '简历评分',
@@ -98,6 +100,7 @@ public class DataInitializer implements CommandLineRunner {
                   `total_score` INT COMMENT '综合评分',
                   `summary` TEXT COMMENT '面试总结',
                   `suggestions` TEXT COMMENT '改进建议',
+                  `data_signature` VARCHAR(128) COMMENT '数据防篡改签名',
                   `start_time` DATETIME COMMENT '开始时间',
                   `end_time` DATETIME COMMENT '结束时间',
                   `create_time` DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
@@ -119,6 +122,7 @@ public class DataInitializer implements CommandLineRunner {
                   `ai_feedback` TEXT COMMENT 'AI反馈',
                   `score` INT COMMENT '得分',
                   `reference_answer` TEXT COMMENT '参考答案',
+                  `data_signature` VARCHAR(128) COMMENT '数据防篡改签名',
                   `create_time` DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
                   `update_time` DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
                   `deleted` INT DEFAULT 0 COMMENT '逻辑删除：0-未删除，1-已删除',
@@ -222,6 +226,27 @@ public class DataInitializer implements CommandLineRunner {
             log.info("已创建数据库表");
         } catch (Exception e) {
             log.error("创建表时发生错误", e);
+        }
+    }
+
+    private void runMigrations() {
+        try {
+            addColumnIfNotExists("resume", "file_hash", "VARCHAR(64) COMMENT '文件MD5哈希' AFTER `file_type`");
+            addColumnIfNotExists("interview_session", "data_signature", "VARCHAR(128) COMMENT '数据防篡改签名' AFTER `suggestions`");
+            addColumnIfNotExists("interview_record", "data_signature", "VARCHAR(128) COMMENT '数据防篡改签名' AFTER `reference_answer`");
+            log.info("数据库迁移检查完成");
+        } catch (Exception e) {
+            log.error("数据库迁移时发生错误", e);
+        }
+    }
+
+    private void addColumnIfNotExists(String table, String column, String definition) {
+        String checkSql = "SELECT COUNT(*) FROM information_schema.COLUMNS" +
+                " WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ?";
+        Integer count = jdbcTemplate.queryForObject(checkSql, Integer.class, table, column);
+        if (count == null || count == 0) {
+            jdbcTemplate.execute("ALTER TABLE `" + table + "` ADD COLUMN `" + column + "` " + definition);
+            log.info("已添加列 {}.{}", table, column);
         }
     }
 

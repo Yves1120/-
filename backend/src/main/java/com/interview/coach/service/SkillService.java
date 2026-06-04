@@ -130,6 +130,22 @@ public class SkillService {
         return Result.success(skillVersionMapper.selectList(wrapper));
     }
 
+    @Transactional
+    public Result<String> deleteSkill(Long skillId, Long userId) {
+        Skill skill = skillMapper.selectById(skillId);
+        if (skill == null) {
+            return Result.error("Skill不存在");
+        }
+        if (!userId.equals(skill.getCreatedBy()) && !isAdmin(userId)) {
+            return Result.forbidden("无权删除他人的Skill");
+        }
+        skillMapper.deleteById(skillId);
+        skillVersionMapper.delete(new LambdaQueryWrapper<SkillVersion>()
+                .eq(SkillVersion::getSkillId, skillId));
+        log.info("Skill删除成功: id={}, name={}", skillId, skill.getName());
+        return Result.success("删除成功");
+    }
+
     private boolean isValidStatusTransition(String from, String to) {
         return switch (from) {
             case "DRAFT" -> "REVIEWING".equals(to);

@@ -4,8 +4,8 @@
       <div class="header-content">
         <div>
           <h2>{{ session.positionName }} - 面试</h2>
-          <el-tag :type="session.difficulty === 'EASY' ? 'success' : session.difficulty === 'MEDIUM' ? 'warning' : 'danger'">
-            {{ session.difficulty === 'EASY' ? '简单' : session.difficulty === 'MEDIUM' ? '中等' : '困难' }}
+          <el-tag :type="difficultyTagType" effect="dark">
+            {{ difficultyLabel }}
           </el-tag>
         </div>
         <div v-if="session.sessionStatus === 'IN_PROGRESS'">
@@ -44,10 +44,13 @@
           v-model="answer"
           type="textarea"
           :rows="8"
-          placeholder="请输入你的回答..."
+          :placeholder="answerPlaceholder"
           :disabled="submitting || finishLoading"
         />
         <div class="actions">
+          <el-button size="large" @click="skipQuestion" :loading="submitting" :disabled="finishLoading">
+            跳过此题
+          </el-button>
           <el-button type="primary" size="large" @click="submitAnswer" :loading="submitting" :disabled="finishLoading">
             提交回答
           </el-button>
@@ -57,12 +60,13 @@
       <el-card v-if="lastRecord" class="feedback-card" style="margin-top: 20px">
         <template #header>
           <div class="card-header">
-            <span><el-icon><DocumentChecked /></el-icon> AI 评价</span>
-            <el-tag :type="getScoreType(lastRecord.score)">{{ lastRecord.score }} 分</el-tag>
+            <span><el-icon><DocumentChecked /></el-icon> {{ feedbackTitle }}</span>
+            <el-tag v-if="lastRecord.score != null" :type="getScoreType(lastRecord.score)">{{ lastRecord.score }} 分</el-tag>
+            <el-tag v-else type="info">技术解答</el-tag>
           </div>
         </template>
         <div class="feedback-content">
-          <p><strong>评价：</strong>{{ lastRecord.aiFeedback }}</p>
+          <p><strong>{{ lastRecord.score != null ? '评价' : '解答' }}：</strong>{{ lastRecord.aiFeedback }}</p>
           <p v-if="lastRecord.referenceAnswer"><strong>参考答案：</strong>{{ lastRecord.referenceAnswer }}</p>
         </div>
       </el-card>
@@ -86,12 +90,13 @@
         <div v-for="(record, index) in records" :key="record.id" class="record-item">
           <div class="record-header">
             <span class="q-title">第 {{ index + 1 }} 题</span>
-            <el-tag :type="getScoreType(record.score)">{{ record.score }} 分</el-tag>
+            <el-tag v-if="record.score != null" :type="getScoreType(record.score)">{{ record.score }} 分</el-tag>
+            <el-tag v-else type="info">技术提问</el-tag>
           </div>
           <div class="q-content">
             <p><strong>问题：</strong>{{ record.question }}</p>
             <p><strong>回答：</strong>{{ record.userAnswer }}</p>
-            <p><strong>AI 评价：</strong>{{ record.aiFeedback }}</p>
+            <p><strong>{{ record.score != null ? 'AI 评价' : 'AI 解答' }}：</strong>{{ record.aiFeedback }}</p>
             <p v-if="record.referenceAnswer"><strong>参考答案：</strong>{{ record.referenceAnswer }}</p>
           </div>
         </div>
@@ -101,7 +106,7 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { useRoute, useRouter, onBeforeRouteLeave } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { interviewApi } from '@/api'
@@ -119,6 +124,25 @@ const submitting = ref(false)
 const lastRecord = ref(null)
 const interviewFinished = ref(false)
 const finishLoading = ref(false)
+const currentDifficulty = ref('MEDIUM')
+
+const answerPlaceholder = '请输入你的回答...\n提示：如果不会可以点击「跳过此题」，也可以直接输入技术问题向AI请教'
+
+const difficultyLabel = computed(() => {
+  const map = { EASY: '简单', MEDIUM: '中等', HARD: '困难' }
+  return map[currentDifficulty.value] || '中等'
+})
+
+const difficultyTagType = computed(() => {
+  const map = { EASY: 'success', MEDIUM: 'warning', HARD: 'danger' }
+  return map[currentDifficulty.value] || 'warning'
+})
+
+const feedbackTitle = computed(() => {
+  if (!lastRecord.value) return 'AI 评价'
+  if (lastRecord.value.score == null) return 'AI 解答'
+  return 'AI 评价'
+})
 
 async function loadSession() {
   let sessionData = null
@@ -133,6 +157,10 @@ async function loadSession() {
   } catch { /* ignore */ }
   session.value = sessionData
   records.value = recordsData
+
+  if (session.value) {
+    currentDifficulty.value = session.value.difficulty || 'MEDIUM'
+  }
 
   if (session.value && session.value.sessionStatus === 'IN_PROGRESS' && records.value.length === 0) {
     loadQuestion()
@@ -159,10 +187,35 @@ async function submitAnswer() {
     const res = await interviewApi.submitAnswer(sessionId, answer.value)
     lastRecord.value = res.data
     answer.value = ''
+    await refreshDifficulty()
+    if (lastRecord.value.score != null) {
+      await loadQuestion()
+    }
+  } finally {
+    submitting.value = false
+  }
+}
+
+async function skipQuestion() {
+  submitting.value = true
+  try {
+    const res = await interviewApi.submitAnswer(sessionId, '我不会这道题')
+    lastRecord.value = res.data
+    answer.value = ''
+    await refreshDifficulty()
     await loadQuestion()
   } finally {
     submitting.value = false
   }
+}
+
+async function refreshDifficulty() {
+  try {
+    const sessionRes = await interviewApi.getSession(sessionId)
+    if (sessionRes.data && sessionRes.data.difficulty) {
+      currentDifficulty.value = sessionRes.data.difficulty
+    }
+  } catch { /* ignore */ }
 }
 
 async function finishInterview() {

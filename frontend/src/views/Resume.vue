@@ -27,9 +27,12 @@
           </template>
         </el-table-column>
         <el-table-column prop="createTime" label="上传时间" />
-        <el-table-column label="操作" width="200">
+        <el-table-column label="操作" width="250">
           <template #default="{ row }">
-            <el-button link @click="analyzeResume(row)">AI分析</el-button>
+            <el-button link type="primary" @click="analyzeResume(row)" :loading="row.id === analyzingId">
+              AI分析
+            </el-button>
+            <el-button link @click="viewAnalysis(row)">查看分析</el-button>
             <el-button link type="danger" @click="deleteResume(row)">删除</el-button>
           </template>
         </el-table-column>
@@ -59,6 +62,43 @@
         </el-button>
       </template>
     </el-dialog>
+
+    <el-dialog v-model="showAnalysis" title="AI简历分析" width="600px">
+      <template v-if="currentAnalysis">
+        <div class="analysis-score">
+          <span class="label">综合评分：</span>
+          <el-tag :type="getScoreType(currentAnalysis.score)" size="large">
+            {{ currentAnalysis.score }} 分
+          </el-tag>
+        </div>
+
+        <div class="analysis-section" v-if="currentAnalysis.strengths && currentAnalysis.strengths.length">
+          <h4>✅ 简历优点</h4>
+          <ul>
+            <li v-for="(item, index) in currentAnalysis.strengths" :key="'s' + index">
+              {{ item }}
+            </li>
+          </ul>
+        </div>
+
+        <div class="analysis-section" v-if="currentAnalysis.weaknesses && currentAnalysis.weaknesses.length">
+          <h4>⚠️ 需要改进</h4>
+          <ul>
+            <li v-for="(item, index) in currentAnalysis.weaknesses" :key="'w' + index">
+              {{ item }}
+            </li>
+          </ul>
+        </div>
+
+        <div class="analysis-section" v-if="currentAnalysis.suggestions">
+          <h4>💡 改进建议</h4>
+          <p>{{ currentAnalysis.suggestions }}</p>
+        </div>
+      </template>
+      <template #footer>
+        <el-button @click="showAnalysis = false">关闭</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -71,9 +111,12 @@ import { getScoreType } from '@/utils/score'
 const loading = ref(false)
 const uploading = ref(false)
 const showUpload = ref(false)
+const showAnalysis = ref(false)
+const analyzingId = ref(null)
 const uploadRef = ref()
 const selectedFile = ref(null)
 const resumes = ref([])
+const currentAnalysis = ref(null)
 
 async function loadResumes() {
   loading.value = true
@@ -108,12 +151,36 @@ async function handleUpload() {
 }
 
 async function analyzeResume(row) {
+  analyzingId.value = row.id
   try {
-    await resumeApi.analyze(row.id)
+    const res = await resumeApi.analyze(row.id)
+    currentAnalysis.value = res.data
+    showAnalysis.value = true
     ElMessage.success('分析完成')
     loadResumes()
   } catch {
     ElMessage.warning('分析失败，请稍后重试')
+  } finally {
+    analyzingId.value = null
+  }
+}
+
+function viewAnalysis(row) {
+  if (!row.aiAnalysis) {
+    ElMessage.info('请先进行AI分析')
+    return
+  }
+  try {
+    const parsed = JSON.parse(row.aiAnalysis)
+    currentAnalysis.value = {
+      score: parsed.score || 0,
+      strengths: parsed.strengths || [],
+      weaknesses: parsed.weaknesses || [],
+      suggestions: parsed.suggestions || ''
+    }
+    showAnalysis.value = true
+  } catch {
+    ElMessage.warning('分析数据格式异常，请重新分析')
   }
 }
 
@@ -150,5 +217,47 @@ onMounted(loadResumes)
   display: flex;
   justify-content: space-between;
   align-items: center;
+}
+
+.analysis-score {
+  text-align: center;
+  margin-bottom: 20px;
+  padding: 16px;
+  background: #f5f7fa;
+  border-radius: 8px;
+}
+
+.analysis-score .label {
+  font-size: 16px;
+  color: #606266;
+  margin-right: 8px;
+}
+
+.analysis-section {
+  margin-bottom: 20px;
+}
+
+.analysis-section h4 {
+  margin: 0 0 8px 0;
+  padding-bottom: 6px;
+  border-bottom: 1px solid #ebeef5;
+  color: #303133;
+}
+
+.analysis-section ul {
+  margin: 0;
+  padding-left: 20px;
+}
+
+.analysis-section li {
+  line-height: 1.8;
+  color: #606266;
+}
+
+.analysis-section p {
+  margin: 0;
+  line-height: 1.8;
+  color: #606266;
+  white-space: pre-wrap;
 }
 </style>

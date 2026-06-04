@@ -8,7 +8,9 @@ import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/api/resume")
@@ -20,13 +22,9 @@ public class ResumeController {
 
     @PostMapping("/upload")
     public Result<Resume> uploadResume(Authentication authentication, @RequestParam("file") MultipartFile file) {
-        try {
-            Long userId = (Long) authentication.getPrincipal();
-            Resume resume = resumeService.uploadResume(userId, file);
-            return Result.success(resume);
-        } catch (Exception e) {
-            return Result.error(e.getMessage());
-        }
+        Long userId = (Long) authentication.getPrincipal();
+        Resume resume = resumeService.uploadResume(userId, file);
+        return Result.success(resume);
     }
 
     @GetMapping("/list")
@@ -46,18 +44,14 @@ public class ResumeController {
     }
 
     @PostMapping("/{id}/analyze")
-    public Result<Void> analyzeResume(Authentication authentication, @PathVariable Long id) {
-        try {
-            Long userId = (Long) authentication.getPrincipal();
-            Resume resume = resumeService.getById(id);
-            if (resume == null || !resume.getUserId().equals(userId)) {
-                return Result.error("无权操作该简历");
-            }
-            resumeService.analyzeResume(id);
-            return Result.success();
-        } catch (Exception e) {
-            return Result.error(e.getMessage());
+    public Result<Map<String, Object>> analyzeResume(Authentication authentication, @PathVariable Long id) {
+        Long userId = (Long) authentication.getPrincipal();
+        Resume resume = resumeService.getById(id);
+        if (resume == null || !resume.getUserId().equals(userId)) {
+            return Result.error("无权操作该简历");
         }
+        Map<String, Object> analysis = resumeService.analyzeResume(id);
+        return Result.success(analysis);
     }
 
     @DeleteMapping("/{id}")
@@ -69,5 +63,25 @@ public class ResumeController {
         }
         resumeService.removeById(id);
         return Result.success();
+    }
+
+    @GetMapping("/{id}/verify")
+    public Result<Map<String, Object>> verifyResume(Authentication authentication, @PathVariable Long id) {
+        Long userId = (Long) authentication.getPrincipal();
+        Resume resume = resumeService.getById(id);
+        if (resume == null || !resume.getUserId().equals(userId)) {
+            return Result.error("无权操作该简历");
+        }
+        Map<String, Object> result = new HashMap<>();
+        try {
+            boolean valid = resumeService.verifyIntegrity(resume);
+            result.put("valid", valid);
+            result.put("fileHash", resume.getFileHash());
+            result.put("fileName", resume.getFileName());
+        } catch (RuntimeException e) {
+            result.put("valid", false);
+            result.put("reason", e.getMessage());
+        }
+        return Result.success(result);
     }
 }

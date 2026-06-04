@@ -6,6 +6,8 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
+import java.time.Duration;
+
 @Configuration
 @ConditionalOnProperty(prefix = "agent", name = "enabled", havingValue = "true")
 public class AgentConfig {
@@ -22,6 +24,9 @@ public class AgentConfig {
     @Value("${agent.temperature}")
     private double temperature;
 
+    @Value("${agent.timeout-seconds:60}")
+    private int timeoutSeconds;
+
     @Bean
     public OpenAiChatModel openAiChatModel() {
         return OpenAiChatModel.builder()
@@ -29,6 +34,7 @@ public class AgentConfig {
                 .apiKey(apiKey)
                 .modelName(modelName)
                 .temperature(temperature)
+                .timeout(Duration.ofSeconds(timeoutSeconds))
                 .build();
     }
 }

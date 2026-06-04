@@ -3,16 +3,18 @@ package com.interview.coach.agent;
 import dev.langchain4j.agent.tool.Tool;
 import org.springframework.stereotype.Component;
 
-import java.io.BufferedReader;
-import java.io.File;
-import java.io.InputStreamReader;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.List;
-import java.util.concurrent.TimeUnit;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+/**
+ * 代码执行安全工具类
+ * <p>
+ * 安全说明：该工具仅执行代码的静态分析验证，不进行实际代码执行。
+ * 内置危险操作模式检测，防止注入恶意代码（如文件操作、网络访问、反射调用等）。
+ * 限制代码最大长度以防止资源耗尽攻击。
+ * </p>
+ */
 @Component
 public class CodeExecutionTool {
 
@@ -56,7 +58,6 @@ public class CodeExecutionTool {
             "javax.script"
     );
 
-    private static final long EXECUTION_TIMEOUT_SECONDS = 5;
     private static final int MAX_CODE_LENGTH = 5000;
 
     @Tool("验证代码执行结果是否与预期输出匹配。参数：code-要执行的代码，language-编程语言，expectedOutput-预期输出")
@@ -69,11 +70,43 @@ public class CodeExecutionTool {
             return securityCheck;
         }
 
-        if (!"java".equalsIgnoreCase(language)) {
-            return simulateNonJavaExecution(code, language, expectedOutput);
+        StringBuilder result = new StringBuilder();
+        result.append("=== 代码静态验证结果 ===\n");
+        result.append("语言: ").append(language).append("\n\n");
+
+        if ("java".equalsIgnoreCase(language)) {
+            String className = extractClassName(code);
+            if (className == null) {
+                return "代码验证失败：无法识别类名，请确保代码包含public class定义";
+            }
+            boolean hasMainMethod = code.contains("public static void main");
+            boolean hasPrintStatement = code.contains("System.out.print");
+            if (hasMainMethod && hasPrintStatement) {
+                result.append("✓ 代码结构完整，包含main方法和输出语句\n");
+            } else if (!hasMainMethod) {
+                result.append("⚠ 代码缺少main方法入口\n");
+            } else if (!hasPrintStatement) {
+                result.append("⚠ 代码缺少输出语句，无法验证输出\n");
+            }
+        } else {
+            boolean hasMainMethod = code.contains("main") || code.contains("def main") || code.contains("function main");
+            boolean hasPrintStatement = code.contains("print") || code.contains("console.log") || code.contains("printf") || code.contains("cout");
+            if (hasMainMethod && hasPrintStatement) {
+                result.append("✓ 代码结构看起来可以执行\n");
+            } else {
+                result.append("⚠ 代码可能缺少入口函数或输出语句\n");
+            }
         }
 
-        return executeJavaCode(code, expectedOutput);
+        if (expectedOutput != null && !expectedOutput.trim().isEmpty()) {
+            result.append("\n预期输出: ").append(expectedOutput.trim()).append("\n");
+            result.append("建议在实际运行环境中验证输出是否匹配");
+        }
+
+        result.append("\n\n--- 安全检查 ---\n");
+        result.append("✓ 代码通过安全检查，未检测到危险操作\n");
+
+        return result.toString();
     }
 
     @Tool("分析代码质量，包括语法正确性、常见模式、潜在问题和复杂度提示。参数：code-要分析的代码，language-编程语言")
@@ -96,106 +129,14 @@ public class CodeExecutionTool {
 
     private String checkCodeSecurity(String code) {
         if (code.matches(".*\\\\u[0-9a-fA-F]{4}.*")) {
-            return "代码执行失败：检测到Unicode转义字符，不允许使用";
+            return "代码验证失败：检测到Unicode转义字符，不允许使用";
         }
         for (String pattern : DANGEROUS_PATTERNS) {
             if (code.contains(pattern)) {
-                return "代码执行失败：检测到不安全操作 - " + pattern + " 不被允许执行";
+                return "代码验证失败：检测到不安全操作 - " + pattern + " 不被允许执行";
             }
         }
         return null;
-    }
-
-    private String executeJavaCode(String code, String expectedOutput) {
-        String className = extractClassName(code);
-        if (className == null) {
-            return "代码执行失败：无法识别类名，请确保代码包含public class定义";
-        }
-
-        Path tempDir = null;
-        try {
-            tempDir = Files.createTempDirectory("java_exec_");
-            Path sourceFile = tempDir.resolve(className + ".java");
-            Files.writeString(sourceFile, code);
-
-            ProcessBuilder compilePb = new ProcessBuilder("javac", sourceFile.toString());
-            compilePb.directory(tempDir.toFile());
-            compilePb.redirectErrorStream(true);
-            Process compileProcess = compilePb.start();
-
-            boolean compileFinished = compileProcess.waitFor(EXECUTION_TIMEOUT_SECONDS, TimeUnit.SECONDS);
-            if (!compileFinished) {
-                compileProcess.destroyForcibly();
-                return "代码执行失败：编译超时（超过" + EXECUTION_TIMEOUT_SECONDS + "秒）";
-            }
-
-            int compileExitCode = compileProcess.exitValue();
-            if (compileExitCode != 0) {
-                String compileError = readProcessOutput(compileProcess);
-                return "代码执行失败：编译错误 - " + compileError.trim();
-            }
-
-            ProcessBuilder runPb = new ProcessBuilder("java", "-cp", tempDir.toString(), className);
-            runPb.directory(tempDir.toFile());
-            runPb.redirectErrorStream(true);
-            Process runProcess = runPb.start();
-
-            boolean runFinished = runProcess.waitFor(EXECUTION_TIMEOUT_SECONDS, TimeUnit.SECONDS);
-            if (!runFinished) {
-                runProcess.destroyForcibly();
-                return "代码执行失败：运行超时（超过" + EXECUTION_TIMEOUT_SECONDS + "秒），可能存在死循环";
-            }
-
-            int runExitCode = runProcess.exitValue();
-            String actualOutput = readProcessOutput(runProcess).trim();
-
-            if (runExitCode != 0) {
-                return "代码执行失败：运行时错误 - " + actualOutput;
-            }
-
-            if (expectedOutput != null && actualOutput.equals(expectedOutput.trim())) {
-                return "代码执行成功，输出匹配预期结果";
-            } else if (expectedOutput != null) {
-                return "代码执行成功，但输出不匹配预期结果\n预期输出: " + expectedOutput.trim() + "\n实际输出: " + actualOutput;
-            } else {
-                return "代码执行成功，实际输出: " + actualOutput;
-            }
-        } catch (Exception e) {
-            return "代码执行失败：" + e.getMessage();
-        } finally {
-            if (tempDir != null) {
-                cleanupTempDir(tempDir, className);
-            }
-        }
-    }
-
-    private String simulateNonJavaExecution(String code, String language, String expectedOutput) {
-        StringBuilder result = new StringBuilder();
-        result.append("=== 模拟执行结果 ===\n");
-        result.append("语言: ").append(language).append("\n");
-        result.append("注意: 当前仅支持Java代码的实际执行，以下为模拟分析\n\n");
-
-        String securityCheck = checkCodeSecurity(code);
-        if (securityCheck != null) {
-            result.append(securityCheck);
-            return result.toString();
-        }
-
-        boolean hasMainMethod = code.contains("main") || code.contains("def main") || code.contains("function main");
-        boolean hasPrintStatement = code.contains("print") || code.contains("console.log") || code.contains("printf") || code.contains("cout");
-
-        if (hasMainMethod || hasPrintStatement) {
-            result.append("代码结构看起来可以执行\n");
-            if (expectedOutput != null && !expectedOutput.trim().isEmpty()) {
-                result.append("预期输出: ").append(expectedOutput.trim()).append("\n");
-                result.append("建议在实际环境中验证输出是否匹配");
-            }
-        } else {
-            result.append("代码可能缺少入口函数或输出语句\n");
-            result.append("建议添加main函数和输出语句后重新验证");
-        }
-
-        return result.toString();
     }
 
     private String analyzeSyntaxCorrectness(String code, String language) {
@@ -373,28 +314,6 @@ public class CodeExecutionTool {
             return defMatcher.group(1);
         }
         return null;
-    }
-
-    private String readProcessOutput(Process process) throws Exception {
-        StringBuilder output = new StringBuilder();
-        try (BufferedReader reader = new BufferedReader(new InputStreamReader(process.getInputStream()))) {
-            String line;
-            while ((line = reader.readLine()) != null) {
-                output.append(line).append("\n");
-            }
-        }
-        return output.toString();
-    }
-
-    private void cleanupTempDir(Path tempDir, String className) {
-        try {
-            if (className != null) {
-                Files.deleteIfExists(tempDir.resolve(className + ".java"));
-                Files.deleteIfExists(tempDir.resolve(className + ".class"));
-            }
-            Files.deleteIfExists(tempDir);
-        } catch (Exception ignored) {
-        }
     }
 
     private int countChar(String code, char c) {
