@@ -45,11 +45,13 @@ public class AgentThreadPoolConfig {
 
     private RejectedExecutionHandler rejectedExecutionHandler() {
         return (Runnable r, ThreadPoolExecutor executor) -> {
-            log.warn("Agent线程池已满，降级为调用者线程执行。活跃={}, 队列={}",
+            log.warn("Agent线程池已满，拒绝新任务。活跃={}, 队列={}, 拒绝策略=AbortPolicy",
                     executor.getActiveCount(), executor.getQueue().size());
-            if (!executor.isShutdown()) {
-                r.run();
-            }
+            // 不再使用CallerRunsPolicy，避免阻塞Tomcat线程
+            // 直接抛出RejectedExecutionException，由Controller层的exceptionally处理
+            throw new java.util.concurrent.RejectedExecutionException(
+                    "AI面试服务当前繁忙，请稍后重试。活跃线程=" + executor.getActiveCount() +
+                    "，队列任务=" + executor.getQueue().size());
         };
     }
 }

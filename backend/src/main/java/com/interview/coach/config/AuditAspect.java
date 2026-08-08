@@ -61,7 +61,13 @@ public class AuditAspect {
         if (attrs != null) {
             HttpServletRequest request = attrs.getRequest();
             String xff = request.getHeader("X-Forwarded-For");
-            clientIp = xff != null ? xff : request.getRemoteAddr();
+            if (xff != null && !xff.isBlank()) {
+                // X-Forwarded-For 可被客户端伪造，此处仅取链路中第一个 IP。
+                // 生产环境若部署反向代理，应配置可信代理列表，仅从可信代理的请求中解析该头。
+                clientIp = xff.split(",")[0].trim();
+            } else {
+                clientIp = request.getRemoteAddr();
+            }
         }
 
         auditService.logAsync(userId, username, className + "." + operation, className, resultStatus, clientIp);

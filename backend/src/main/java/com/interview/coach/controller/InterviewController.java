@@ -15,7 +15,6 @@ import java.util.Map;
 @RestController
 @RequestMapping("/api/interview")
 @RequiredArgsConstructor
-@CrossOrigin
 public class InterviewController {
 
     private final InterviewService interviewService;
@@ -98,6 +97,7 @@ public class InterviewController {
         return Result.success(interviewService.getSessionRecords(id));
     }
 
+    @RateLimit(permits = 3.0, message = "删除请求太频繁，请稍后再试")
     @DeleteMapping("/session/{id}")
     public Result<Void> deleteSession(Authentication authentication, @PathVariable Long id) {
         Long userId = (Long) authentication.getPrincipal();
@@ -123,6 +123,7 @@ public class InterviewController {
 
     @GetMapping("/record/{id}/verify")
     public Result<Map<String, Object>> verifyRecord(Authentication authentication, @PathVariable Long id) {
-        return Result.success(interviewService.verifyRecordSignature(id));
+        Long userId = (Long) authentication.getPrincipal();
+        return Result.success(interviewService.verifyRecordSignature(id, userId));
     }
 }

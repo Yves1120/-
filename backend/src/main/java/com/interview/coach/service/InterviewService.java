@@ -20,5 +20,5 @@ public interface InterviewService extends IService<InterviewSession> {
     int getStudyDays(Long userId);
 
     Map<String, Object> verifySessionSignature(Long sessionId);
-    Map<String, Object> verifyRecordSignature(Long recordId);
+    Map<String, Object> verifyRecordSignature(Long recordId, Long userId);
 }

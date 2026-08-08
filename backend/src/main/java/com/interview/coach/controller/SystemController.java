@@ -5,6 +5,7 @@ import com.interview.coach.service.ConversationSummarizer;
 import com.interview.coach.service.TokenUsageService;
 import com.interview.coach.util.OptimizedSessionCache;
 import lombok.RequiredArgsConstructor;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
@@ -19,11 +20,13 @@ public class SystemController {
     private final TokenUsageService tokenUsageService;
     private final ConversationSummarizer conversationSummarizer;
 
+    @PreAuthorize("hasRole('ADMIN')")
     @GetMapping("/cache-stats")
     public Result<Map<String, Object>> cacheStats() {
         return Result.success(OptimizedSessionCache.getCacheStats());
     }
 
+    @PreAuthorize("hasRole('ADMIN')")
     @GetMapping("/memory-stats")
     public Result<Map<String, Object>> memoryStats() {
         return Result.success(conversationSummarizer.getMemoryStats());
@@ -37,6 +40,7 @@ public class SystemController {
         return tokenUsageService.getUsageStats(userId, days);
     }
 
+    @PreAuthorize("hasRole('ADMIN')")
     @DeleteMapping("/token-logs")
     public Result<String> clearTokenLogs(@RequestParam(defaultValue = "30") int days) {
         return tokenUsageService.clearOldLogs(days);

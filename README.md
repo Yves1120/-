@@ -9,11 +9,20 @@
 | 模块 | 功能描述 |
 |------|---------|
 | **AI Agent 面试** | 基于 LangChain4j 的自主决策面试官，LLM 自主判断调用工具或直接回复，支持多轮连贯对话 |
+| **SSE 流式响应** | 通过 `/message/stream` 实时推送 thinking/tool_call/answer_chunk 等事件，前端逐字渲染 |
+| **RAG 检索增强** | 三阶段架构：LLM 查询改写 -> 多路召回（向量 + BM25 关键词 + 标签）-> 加权重排序 |
 | **工具调用系统** | 6 个内置工具：知识库搜索、题库获取、难度调整、表现总结、代码验证、代码分析 |
 | **动态难度调整** | 根据候选人答题表现实时升降难度（EASY / MEDIUM / HARD），逐级调整不跨级 |
 | **简历驱动面试** | 上传 PDF/Word 简历后 AI 基于简历内容深度出题，覆盖技术栈验证、项目深挖、疑点追问 |
 | **代码提交验证** | 支持在面试中提交代码，AI 进行语法检查和质量分析 |
+| **评分防作弊** | 回答分类（answered/skipped/evading），"太简单/提高难度"等话术不计入有效回答，硬性分数上限 |
 | **智能面试总结** | 结束面试后自动生成综合评分、优势分析、改进建议和学习方向推荐 |
+
+### 知识增强
+
+- **Wiki 知识图谱**：LLM 编译知识文章生成结构化 Wiki 页面，多路召回（向量 + BM25 + 图扩展）+ 加权融合检索
+- **向量检索**：DashScope text-embedding-v3 向量化，余弦相似度匹配
+- **LLM 查询改写**：口语化查询自动改写为专业检索关键词，提升召回准确率
 
 ### 辅助功能
 
@@ -30,14 +39,15 @@
 ┌─────────────────────────────────────────────────────┐
 │                    浏览器 (Vue 3)                    │
 │         Element Plus + Pinia + Vue Router           │
+│         SSE EventSource 逐字流式渲染                │
 └──────────────────────┬──────────────────────────────┘
-                       │ HTTP / WebSocket Proxy
+                       │ HTTP / SSE (text/event-stream)
                        ▼
 ┌─────────────────────────────────────────────────────┐
 │              Spring Boot 3.5.6 (Tomcat)              │
 │  ┌──────────┐  ┌───────────┐  ┌──────────────────┐  │
 │  │Security  │  │  Controller│  │ GlobalException  │  │
-│  │ JWT Auth │  │ Async API │  │ Handler           │  │
+│  │ JWT Auth │  │ Async+SSE │  │ Handler           │  │
 │  └────┬─────┘  └─────┬─────┘  └────────┬─────────┘  │
 │       │               │                  │            │
 │  ┌────▼──────────────▼──────────────────▼─────────┐  │
@@ -55,16 +65,29 @@
 │  │  └────────────────────┬─────────────────────┘   │  │
 │  │                       │                         │  │
 │  │  ┌────────────────────▼─────────────────────┐   │  │
+│  │  │   多层防护 (缓存→熔断→重试→时间守卫→拒绝)  │   │  │
+│  │  │   LlmResponseCache │ LlmCircuitBreaker    │   │  │
+│  │  └────────────────────┬─────────────────────┘   │  │
+│  │                       │                         │  │
+│  │  ┌────────────────────▼─────────────────────┐   │  │
 │  │  │       OpenAiChatModel (DashScope)        │   │  │
-│  └──┼──────────────────────────────────────────┼───┘  │
-│     │                                          │     │
-├────┼──────────────────────────────────────────┼─────┤
-│     │         Redis (List + Sorted Set)        │     │
-│     │    聊天记忆存储 / 会话索引(LRU淘汰)       │     │
-├────┼──────────────────────────────────────────┼─────┤
-│     │              MySQL 8.x                   │     │
-│     │   用户 / 简历 / 会话 / 记录 / 知识库 ...   │     │
-└────┴──────────────────────────────────────────┴─────┘
+│  │  └────────────────────┬─────────────────────┘   │  │
+│  │                       │                         │  │
+│  │  ┌────────────────────▼─────────────────────┐   │  │
+│  │  │    RAG / Wiki 知识检索层                 │   │  │
+│  │  │  RagSearchService (查询改写+多路+Rerank) │   │  │
+│  │  │  VectorSearchService (text-embedding-v3) │   │  │
+│  │  │  WikiQueryService (向量+BM25+图扩展)     │   │  │
+│  │  └──────────────────────────────────────────┘   │  │
+│  └──────────────────────────────────────────────────┘  │
+│                                                        │
+├────┬─────────────────────────────────────────────────┤
+│    │         Redis (List + Sorted Set)               │
+│    │    聊天记忆存储 / 会话索引(LRU淘汰)              │
+├────┼─────────────────────────────────────────────────┤
+│    │              MySQL 8.x                          │
+│    │  用户/简历/会话/记录/知识库/Wiki/审计日志 ...     │
+└────┴─────────────────────────────────────────────────┘
 ```
 
 ## 技术栈
@@ -119,10 +142,25 @@
 | **Tomcat 线程池** | 扩容至 400 线程，800 连接数 | `server.tomcat.threads.max=400` |
 | **Guava 限流** | 每用户维度令牌桶限流 | 面试启动 2次/s，对话 3次/s |
 | **Agent 独立线程池** | 异步执行 LLM 调用，不阻塞 Tomcat | core=10, max=50, queue=100 |
-| **拒绝策略** | CallerRunsPolicy 降级为调用者线程执行 | 线程池满时自动降级 |
+| **拒绝策略** | AbortPolicy 直接拒绝并返回"服务繁忙" | 线程池满时快速失败，不拖垮 Tomcat |
+| **LLM 响应缓存** | SHA-256 key，10 分钟 TTL，上限 500 条 | 热点答案缓存，减少重复调用 |
+| **熔断器** | 5 次失败 -> OPEN 30s -> HALF_OPEN -> 2 次成功 -> CLOSED | LlmCircuitBreaker，synchronized 原子状态切换 |
 | **时间守卫** | 单轮对话超时 60s 自动 fallback | `maxDurationMs=60000` |
 | **LLM 重试** | 瞬时错误（Connection reset/timeout）3 次重试 | 指数退避 1s/2s/3s |
 | **异常分级兜底** | Redis 错误 / 超时 / 未知异常分别处理 | 友好提示，不影响其他用户 |
+
+### 评分防作弊机制
+
+| 分类 | 判定 | 处理 |
+|------|------|------|
+| **answered** | 给出实质性技术回答 | 正常评分 |
+| **skipped** | 明确表示跳过 | 计入统计，影响有效回答率 |
+| **evading** | "太简单/提高难度/换题"但无实质回答 | 不计有效回答，调用工具传 0-20 分 |
+
+`capScoreByStats()` 硬性分数上限：
+- 逃避 ≥ 2 次 -> 最高 30 分
+- 逃避 ≥ 1 次且有效 ≤ 2 -> 最高 20 分
+- 逃避 + 跳过 ≥ 有效 -> 最高 35 分
 
 ### Redis 聊天记忆设计
 
@@ -232,6 +270,7 @@ npm run dev
 |------|------|------|
 | POST | `/interview/start` | 创建 Agent 面试会话，生成第一题 |
 | POST | `/interview/message` | 发送消息，Agent 自主回复（异步） |
+| POST | `/interview/message/stream` | 发送消息，SSE 流式推送（thinking/tool_call/answer_chunk/done） |
 | POST | `/interview/code` | 提交代码，Agent 验证分析（异步） |
 | GET | `/interview/history` | 获取会话历史消息 |
 | POST | `/interview/finish` | 结束面试，生成总结报告（异步） |
@@ -267,13 +306,21 @@ AJavaAiWork/
 │   ├── src/main/java/com/interview/coach/
 │   │   ├── agent/                    # ★ AI Agent 核心
 │   │   │   ├── InterviewAgentService.java    # Agent 服务（工具循环）
+│   │   │   ├── AgentInterviewController.java # Agent 面试 Controller（异步+SSE）
+│   │   │   ├── AgentStreamEvent.java         # SSE 流式事件对象
 │   │   │   ├── RedisChatMemory.java          # Redis 聊天记忆实现
 │   │   │   ├── AgentConfig.java              # LLM 模型配置
 │   │   │   ├── AgentThreadPoolConfig.java    # 独立线程池配置
+│   │   │   ├── RagSearchService.java         # ★ RAG 三阶段检索（改写+多路+Rerank）
+│   │   │   ├── VectorSearchService.java      # 向量搜索服务
+│   │   │   ├── WikiCompilerService.java      # Wiki 编译（LLM 生成结构化页面）
+│   │   │   ├── WikiEmbeddingService.java     # Wiki 向量化
+│   │   │   ├── WikiQueryService.java         # Wiki 多路召回+图扩展
+│   │   │   ├── LlmCircuitBreaker.java        # 熔断器
+│   │   │   ├── LlmResponseCache.java         # LLM 响应缓存
 │   │   │   ├── KnowledgeSearchTool.java      # 工具：知识库搜索
 │   │   │   ├── DifficultyAdjustTool.java     # 工具：难度调整
-│   │   │   ├── CodeExecutionTool.java        # 工具：代码验证/分析
-│   │   │   └── VectorSearchService.java      # 向量搜索服务
+│   │   │   └── CodeExecutionTool.java        # 工具：代码验证/分析
 │   │   ├── annotation/               # 自定义注解
 │   │   │   └── RateLimit.java               # 限流注解
 │   │   ├── config/                    # 配置类
@@ -357,11 +404,51 @@ AJavaAiWork/
         ▼ (用户点击结束)
   finishAgentInterview()
   ├─ 统计答题数据（有效/跳过/提问/代码）
-  ├─ generateSummaryDirectly() → LLM 生成总结
-  ├─ extractScore() → 正则提取综合评分
-  ├─ capScoreByStats() → 根据数据修正评分
+  ├─ generateSummaryDirectly() -> LLM 生成总结
+  ├─ extractScore() -> 正则提取综合评分
+  ├─ capScoreByStats() -> 根据数据修正评分
   └─ 清理会话资源 (Redis + 内存)
 ```
+
+## RAG 检索增强流程
+
+`searchKnowledge` / `getQuestionBank` 工具调用时触发，由 `RagSearchService` 执行：
+
+```
+原始查询 (如 "我想了解Java并发")
+        │
+        ▼  阶段一：查询改写
+  rewriteQuery() -> LLM 改写为专业关键词
+  (短查询≤4字 / 熔断开启时降级用原查询)
+        │
+        ▼  阶段二：多路召回 (各路独立，单路失败不影响其他)
+  ┌──────────────────────────────────────────┐
+  │ 路由1 向量召回：余弦相似度>0.25, Top20   │
+  │ 路由2 关键词BM25：中文2-gram+英文分词, Top20 │
+  │ 路由3 标签召回：职位/主题匹配, Top20      │
+  └──────────────────────────────────────────┘
+        │  按文档索引合并到 Map
+        ▼  阶段三：重排序
+  finalScore = 向量*0.4 + 关键词*0.35 + 标签*0.25
+  多路命中加成：3路全中+15%, 2路+5%
+  难度匹配加成：+10%
+        │
+        ▼  输出 Top 5
+```
+
+## SSE 流式响应
+
+`/api/agent/interview/message/stream` 接口通过 `SseEmitter` 实时推送事件，前端 `EventSource` 逐字渲染：
+
+| 事件 type | 说明 |
+|-----------|------|
+| `start` | 开始处理 |
+| `thinking` | LLM 思考中 |
+| `tool_call` | 调用工具（携带工具名） |
+| `tool_result` | 工具返回结果 |
+| `answer_chunk` | 答案分块（逐字推送） |
+| `done` | 处理完成 |
+| `error` | 发生错误 |
 
 ## 注意事项
 

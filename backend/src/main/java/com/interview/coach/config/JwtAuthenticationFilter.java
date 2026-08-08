@@ -33,6 +33,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     private static final String BEARER_PREFIX = "Bearer ";
     private static final long CACHE_EXPIRE_MILLIS = 5 * 60 * 1000L;
+    private static final int MAX_CACHE_SIZE = 1000;
 
     private final ConcurrentHashMap<String, UserStatus> userStatusCache = new ConcurrentHashMap<>();
 
@@ -69,15 +70,21 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             } else {
                 User user = userMapper.selectById(userId);
                 if (user == null || user.getStatus() == null || user.getStatus() != 1) {
-                    filterChain.doFilter(request, response);
+                    response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+                    response.setContentType("application/json;charset=UTF-8");
+                    response.getWriter().write("{\"code\":401,\"message\":\"用户已被禁用或不存在\"}");
                     return;
                 }
                 userStatus = new UserStatus(user.getStatus(), user.getRole());
-                userStatusCache.put(cacheKey, userStatus);
+                if (userStatusCache.size() < MAX_CACHE_SIZE) {
+                    userStatusCache.put(cacheKey, userStatus);
+                }
             }
 
             if (userStatus.status == null || userStatus.status != 1) {
-                filterChain.doFilter(request, response);
+                response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+                response.setContentType("application/json;charset=UTF-8");
+                response.getWriter().write("{\"code\":401,\"message\":\"用户已被禁用\"}");
                 return;
             }
 

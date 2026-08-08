@@ -16,7 +16,17 @@
             <div :class="['message-bubble', msg.role === 'user' ? 'bubble-user' : 'bubble-ai']">
               <div v-if="msg.role === 'ai'" class="bubble-label">面试官</div>
               <div v-if="msg.role === 'user'" class="bubble-label">我</div>
-              <div class="bubble-content" style="white-space: pre-wrap">{{ msg.content }}</div>
+              <div v-if="msg.status" class="thinking-bar">
+                <el-icon class="is-loading" style="margin-right: 6px"><Loading /></el-icon>
+                <span>{{ msg.status }}</span>
+              </div>
+              <div v-if="msg.tools && msg.tools.length" class="tool-events">
+                <div v-for="(t, ti) in msg.tools" :key="ti" class="tool-event">
+                  <span class="tool-tag">{{ t.name }}</span>
+                  <span class="tool-brief" v-if="t.args">{{ t.args }}</span>
+                </div>
+              </div>
+              <div v-if="msg.content" class="bubble-content" style="white-space: pre-wrap">{{ msg.content }}</div>
               <div v-if="msg.codeResult" class="code-result">
                 <div class="code-result-title">代码运行结果</div>
                 <pre>{{ msg.codeResult }}</pre>
@@ -48,14 +58,14 @@
           v-model="inputMessage"
           placeholder="输入你的回答..."
           @keyup.enter="sendMessage"
-          :disabled="loading || !sessionId || finishLoading"
+          :disabled="responding || loading || !sessionId || finishLoading"
           clearable
           size="large"
         />
         <el-button
           type="primary"
           @click="sendMessage"
-          :disabled="!inputMessage.trim() || loading || !sessionId || finishLoading"
+          :disabled="!inputMessage.trim() || responding || loading || !sessionId || finishLoading"
           size="large"
         >
           发送
@@ -188,6 +198,7 @@ const finishLoading = ref(false)
 const messages = ref([])
 const inputMessage = ref('')
 const loading = ref(false)
+const responding = ref(false)
 const scrollbarRef = ref(null)
 
 const codeLanguage = ref('Java')
@@ -273,22 +284,57 @@ async function startSession() {
 
 async function sendMessage() {
   const text = inputMessage.value.trim()
-  if (!text || loading.value || !sessionId.value) return
+  if (!text || responding.value || loading.value || !sessionId.value) return
 
   messages.value.push({ role: 'user', content: text })
   inputMessage.value = ''
   questionCount.value++
   scrollToBottom()
 
-  loading.value = true
+  // 创建一个流式 AI 气泡，通过 SSE 事件逐步更新（思考状态 / 工具调用 / 答案分块）
+  const aiMsg = { role: 'ai', content: '', status: '正在准备...', tools: [] }
+  messages.value.push(aiMsg)
+
+  responding.value = true
   try {
-    const res = await agentAPI.chat(sessionId.value, text)
-    const aiReply = typeof res.data === 'string' ? res.data : (res.data.reply || res.data.message || res.data.content || res.data)
-    messages.value.push({
-      role: 'ai',
-      content: aiReply
+    await agentAPI.chatStream(sessionId.value, text, {
+      onEvent: (evt) => {
+        switch (evt.type) {
+          case 'start':
+          case 'thinking':
+            aiMsg.status = '正在思考...'
+            break
+          case 'tool_call': {
+            const argBrief = evt.content && evt.content.length > 60 ? evt.content.slice(0, 60) + '...' : (evt.content || '')
+            aiMsg.status = '正在调用工具：' + (evt.toolName || '')
+            aiMsg.tools.push({ name: evt.toolName || '', args: argBrief, result: '' })
+            scrollToBottom()
+            break
+          }
+          case 'tool_result': {
+            const last = aiMsg.tools[aiMsg.tools.length - 1]
+            if (last) last.result = evt.content || ''
+            aiMsg.status = '正在分析检索结果...'
+            break
+          }
+          case 'answer_chunk':
+            aiMsg.status = aiMsg.content ? '正在回答...' : '正在组织回答...'
+            aiMsg.content += (evt.content || '')
+            scrollToBottom()
+            break
+          case 'done':
+            aiMsg.status = null
+            break
+          case 'error':
+            aiMsg.status = null
+            aiMsg.content = evt.content || 'AI服务异常，请稍后重试'
+            break
+        }
+      }
     })
 
+    // 完成后基于完整回答做难度变化检测
+    const aiReply = aiMsg.content
     const oldDifficulty = difficulty.value
     const newDifficulty = detectDifficultyChange(aiReply, oldDifficulty)
     if (newDifficulty !== oldDifficulty) {
@@ -298,16 +344,23 @@ async function sendMessage() {
       difficultyTimer.value = setTimeout(() => { difficultyChanged.value = false }, 3000)
     }
   } catch (err) {
-    const errorMsg = err?.response?.data?.message || err?.message || '网络错误'
+    if (err?.status === 401) {
+      ElMessage.warning('登录已过期，请重新登录')
+      router.push('/login')
+      return
+    }
+    const errorMsg = err?.message || '网络错误'
     ElMessage.error(errorMsg)
-    messages.value.push({ role: 'ai', content: errorMsg })
+    if (!aiMsg.content) {
+      aiMsg.content = errorMsg
+    }
+    aiMsg.status = null
   } finally {
-    loading.value = false
+    responding.value = false
+    aiMsg.status = null
     scrollToBottom()
   }
-}
-
-async function submitCode() {
+}async function submitCode() {
   const code = codeContent.value.trim()
   if (!code || codeSubmitting.value || !sessionId.value) return
 
@@ -772,5 +825,42 @@ onBeforeUnmount(() => {
   color: #666;
   line-height: 1.6;
   font-size: 14px;
+}
+.thinking-bar {
+  display: flex;
+  align-items: center;
+  color: #4fc3f7;
+  font-size: 13px;
+  margin-bottom: 8px;
+}
+
+.tool-events {
+  margin-bottom: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.tool-event {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  background: rgba(79, 195, 247, 0.08);
+  padding: 3px 8px;
+  border-radius: 6px;
+}
+
+.tool-tag {
+  color: #4fc3f7;
+  font-weight: 600;
+  flex-shrink: 0;
+}
+
+.tool-brief {
+  color: #888;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 </style>

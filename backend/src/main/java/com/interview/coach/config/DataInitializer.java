@@ -223,6 +223,53 @@ public class DataInitializer implements CommandLineRunner {
                   INDEX idx_create_time (`create_time`)
                 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Token消耗表'
                 """);
+            jdbcTemplate.execute("""
+                CREATE TABLE IF NOT EXISTS `wiki_page` (
+                  `id` BIGINT AUTO_INCREMENT PRIMARY KEY COMMENT 'Wiki页ID',
+                  `page_type` VARCHAR(20) NOT NULL COMMENT '页类型: CONCEPT/QUESTION/SUMMARY/INDEX',
+                  `title` VARCHAR(200) NOT NULL COMMENT '标题',
+                  `content` TEXT COMMENT 'LLM生成的结构化正文',
+                  `position` VARCHAR(100) COMMENT '职位方向',
+                  `difficulty` VARCHAR(20) COMMENT '难度',
+                  `tags` VARCHAR(500) COMMENT '标签',
+                  `sources` VARCHAR(500) COMMENT '引用的原始article id，逗号分隔',
+                  `source_hash` VARCHAR(64) COMMENT '源内容SHA256，增量缓存用',
+                  `embedding` LONGTEXT COMMENT '向量，float逗号分隔',
+                  `version` INT DEFAULT 1 COMMENT '版本号',
+                  `create_time` DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+                  `update_time` DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+                  `deleted` INT DEFAULT 0 COMMENT '逻辑删除',
+                  INDEX idx_page_type (`page_type`),
+                  INDEX idx_position (`position`)
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Wiki页表'
+                """);
+
+            jdbcTemplate.execute("""
+                CREATE TABLE IF NOT EXISTS `wiki_link` (
+                  `id` BIGINT AUTO_INCREMENT PRIMARY KEY COMMENT 'ID',
+                  `source_page_id` BIGINT NOT NULL COMMENT '源页ID',
+                  `target_page_id` BIGINT NOT NULL COMMENT '目标页ID',
+                  `link_type` VARCHAR(30) COMMENT '链类型: DIRECT/SOURCE_OVERLAP/CONCEPT_AFFINITY',
+                  `weight` FLOAT DEFAULT 1.0 COMMENT '权重',
+                  `create_time` DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+                  INDEX idx_source (`source_page_id`),
+                  INDEX idx_target (`target_page_id`)
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Wiki互链表'
+                """);
+
+            jdbcTemplate.execute("""
+                CREATE TABLE IF NOT EXISTS `wiki_log` (
+                  `id` BIGINT AUTO_INCREMENT PRIMARY KEY COMMENT 'ID',
+                  `operation` VARCHAR(20) COMMENT '操作: INGEST/QUERY/LINT',
+                  `target_type` VARCHAR(20) COMMENT '目标类型',
+                  `target_id` BIGINT COMMENT '目标ID',
+                  `detail` TEXT COMMENT '详情',
+                  `status` VARCHAR(20) COMMENT '状态: SUCCESS/SKIPPED/FAILED',
+                  `create_time` DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+                  INDEX idx_operation (`operation`)
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Wiki操作日志表'
+                """);
+
             log.info("已创建数据库表");
         } catch (Exception e) {
             log.error("创建表时发生错误", e);
@@ -255,13 +302,18 @@ public class DataInitializer implements CommandLineRunner {
             if (userMapper.selectCount(null) == 0) {
                 User admin = new User();
                 admin.setUsername("admin");
-                admin.setPassword(passwordEncoder.encode("123456"));
+                String adminPassword = System.getenv("ADMIN_INIT_PASSWORD");
+                if (adminPassword == null || adminPassword.isBlank()) {
+                    // 本地开发默认密码，生产环境请通过环境变量 ADMIN_INIT_PASSWORD 设置强密码
+                    adminPassword = "123456";
+                }
+                admin.setPassword(passwordEncoder.encode(adminPassword));
                 admin.setNickname("管理员");
                 admin.setEmail("admin@interview.com");
                 admin.setRole("ADMIN");
                 admin.setStatus(1);
                 userMapper.insert(admin);
-                log.info("已初始化管理员用户: admin / 123456");
+                log.info("已初始化管理员用户: admin");
             }
         } catch (Exception e) {
             log.error("初始化管理员用户时发生错误", e);

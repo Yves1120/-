@@ -11,7 +11,6 @@ import java.util.List;
 @RestController
 @RequestMapping("/api/position")
 @RequiredArgsConstructor
-@CrossOrigin
 public class JobPositionController {
 
     private final JobPositionService jobPositionService;

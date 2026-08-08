@@ -1,10 +1,12 @@
 package com.interview.coach.controller;
 
 import com.interview.coach.annotation.RateLimit;
+import com.interview.coach.common.BusinessException;
 import com.interview.coach.common.Result;
 import com.interview.coach.dto.LoginRequest;
 import com.interview.coach.dto.LoginResponse;
 import com.interview.coach.dto.RegisterRequest;
+import com.interview.coach.dto.UserInfoResponse;
 import com.interview.coach.entity.User;
 import com.interview.coach.service.UserService;
 import lombok.RequiredArgsConstructor;
@@ -15,7 +17,6 @@ import org.springframework.web.bind.annotation.*;
 @RestController
 @RequestMapping("/api/auth")
 @RequiredArgsConstructor
-@CrossOrigin
 @Slf4j
 public class AuthController {
 
@@ -27,9 +28,12 @@ public class AuthController {
         try {
             LoginResponse response = userService.login(request);
             return Result.success(response);
+        } catch (BusinessException e) {
+            log.warn("登录失败(业务): username={}, error={}", request.getUsername(), e.getMessage());
+            return Result.error(e.getMessage());
         } catch (Exception e) {
-            log.warn("登录失败: username={}, error={}", request.getUsername(), e.getMessage());
-            return Result.error("用户名或密码错误");
+            log.error("登录失败(系统): username={}, error={}", request.getUsername(), e.getMessage(), e);
+            return Result.error("登录服务异常，请稍后重试");
         }
     }
 
@@ -39,17 +43,23 @@ public class AuthController {
         try {
             userService.register(request);
             return Result.success();
+        } catch (BusinessException e) {
+            log.warn("注册失败(业务): username={}, error={}", request.getUsername(), e.getMessage());
+            return Result.error(e.getMessage());
         } catch (Exception e) {
-            log.warn("注册失败: username={}, error={}", request.getUsername(), e.getMessage());
-            return Result.error("注册失败，请稍后重试");
+            log.error("注册失败(系统): username={}, error={}", request.getUsername(), e.getMessage(), e);
+            return Result.error("注册服务异常，请稍后重试");
         }
     }
 
     @GetMapping("/user/info")
-    public Result<User> getUserInfo(Authentication authentication) {
+    public Result<UserInfoResponse> getUserInfo(Authentication authentication) {
         Long userId = (Long) authentication.getPrincipal();
         User user = userService.getUserInfo(userId);
-        user.setPassword(null);
-        return Result.success(user);
+        UserInfoResponse userInfo = new UserInfoResponse(
+                user.getId(), user.getUsername(), user.getNickname(),
+                user.getRole(), user.getEmail(), user.getPhone(), user.getAvatar()
+        );
+        return Result.success(userInfo);
     }
 }

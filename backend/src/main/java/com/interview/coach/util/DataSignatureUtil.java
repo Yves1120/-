@@ -9,6 +9,7 @@ import org.springframework.stereotype.Component;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -44,7 +45,10 @@ public class DataSignatureUtil {
             return false;
         }
         String expected = sign(data);
-        return expected.equals(signature);
+        // 使用恒定时间比较，防止通过响应时间逐字节推断正确签名（时序攻击）
+        return MessageDigest.isEqual(
+                expected.getBytes(StandardCharsets.UTF_8),
+                signature.getBytes(StandardCharsets.UTF_8));
     }
 
     public void signSession(InterviewSession session) {

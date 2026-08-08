@@ -2,6 +2,7 @@ package com.interview.coach.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
+import com.interview.coach.common.BusinessException;
 import com.interview.coach.common.UserRole;
 import com.interview.coach.dto.LoginRequest;
 import com.interview.coach.dto.LoginResponse;
@@ -30,14 +31,15 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
         wrapper.eq(User::getUsername, request.getUsername());
         User user = getOne(wrapper);
 
+        // 统一返回"用户名或密码错误"，避免用户名枚举
         if (user == null) {
-            throw new RuntimeException("用户不存在");
+            throw new BusinessException("用户名或密码错误");
         }
         if (user.getStatus() != 1) {
-            throw new RuntimeException("用户已被禁用");
+            throw new BusinessException("用户已被禁用");
         }
         if (!passwordEncoder.matches(request.getPassword(), user.getPassword())) {
-            throw new RuntimeException("密码错误");
+            throw new BusinessException("用户名或密码错误");
         }
 
         Map<String, Object> claims = new HashMap<>();
@@ -55,24 +57,24 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
     @Override
     public void register(RegisterRequest request) {
         if (request.getPassword() == null || request.getPassword().length() < 6) {
-            throw new RuntimeException("密码长度不能少于6位");
+            throw new BusinessException("密码长度不能少于6位");
         }
 
         if (request.getEmail() != null && !request.getEmail().matches("^[A-Za-z0-9+_.-]+@[A-Za-z0-9.-]+$")) {
-            throw new RuntimeException("邮箱格式不正确");
+            throw new BusinessException("邮箱格式不正确");
         }
 
         LambdaQueryWrapper<User> wrapper = new LambdaQueryWrapper<>();
         wrapper.eq(User::getUsername, request.getUsername());
         if (count(wrapper) > 0) {
-            throw new RuntimeException("用户名已存在");
+            throw new BusinessException("用户名已存在");
         }
 
         if (request.getEmail() != null) {
             LambdaQueryWrapper<User> emailWrapper = new LambdaQueryWrapper<>();
             emailWrapper.eq(User::getEmail, request.getEmail());
             if (count(emailWrapper) > 0) {
-                throw new RuntimeException("邮箱已被注册");
+                throw new BusinessException("邮箱已被注册");
             }
         }
 

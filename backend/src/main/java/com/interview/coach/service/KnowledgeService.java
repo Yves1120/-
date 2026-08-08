@@ -2,8 +2,14 @@ package com.interview.coach.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.interview.coach.agent.WikiCompilerService;
 import com.interview.coach.common.Result;
 import com.interview.coach.entity.KnowledgeArticle;
+import com.interview.coach.entity.WikiLog;
+import com.interview.coach.entity.WikiPage;
+import com.interview.coach.mapper.WikiLinkMapper;
+import com.interview.coach.mapper.WikiLogMapper;
+import com.interview.coach.mapper.WikiPageMapper;
 import com.interview.coach.mapper.KnowledgeArticleMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -11,6 +17,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 @Service
@@ -19,6 +26,10 @@ import java.util.Map;
 public class KnowledgeService {
 
     private final KnowledgeArticleMapper knowledgeArticleMapper;
+    private final WikiCompilerService wikiCompilerService;
+    private final WikiPageMapper wikiPageMapper;
+    private final WikiLinkMapper wikiLinkMapper;
+    private final WikiLogMapper wikiLogMapper;
 
     public Result<Page<KnowledgeArticle>> getKnowledgeList(int page, int size, String keyword, String category, String position) {
         LambdaQueryWrapper<KnowledgeArticle> wrapper = new LambdaQueryWrapper<>();
@@ -53,6 +64,7 @@ public class KnowledgeService {
         article.setLikeCount(0);
         knowledgeArticleMapper.insert(article);
         log.info("知识条目创建: id={}, title={}", article.getId(), article.getTitle());
+        wikiCompilerService.ingest(article.getId());
         return Result.success(article);
     }
 
@@ -74,6 +86,7 @@ public class KnowledgeService {
         existing.setVersion(existing.getVersion() + 1);
         knowledgeArticleMapper.updateById(existing);
         log.info("知识条目更新: id={}, version={}", existing.getId(), existing.getVersion());
+        wikiCompilerService.ingest(existing.getId());
         return Result.success(existing);
     }
 
@@ -110,6 +123,31 @@ public class KnowledgeService {
         article.setLikeCount(article.getLikeCount() + 1);
         knowledgeArticleMapper.updateById(article);
         return Result.success("点赞成功");
+    }
+
+    public Result<Map<String, Object>> getWikiStats() {
+        Map<String, Object> stats = new HashMap<>();
+        stats.put("totalPages", wikiPageMapper.selectCount(null));
+        stats.put("totalLinks", wikiLinkMapper.selectCount(null));
+        stats.put("totalLogs", wikiLogMapper.selectCount(null));
+        Map<String, Long> pageTypeCounts = new HashMap<>();
+        for (String type : List.of("CONCEPT", "QUESTION", "SUMMARY", "INDEX")) {
+            pageTypeCounts.put(type, wikiPageMapper.selectCount(
+                new LambdaQueryWrapper<WikiPage>().eq(WikiPage::getPageType, type)));
+        }
+        stats.put("pageTypeCounts", pageTypeCounts);
+        return Result.success(stats);
+    }
+
+    public Result<Page<WikiLog>> getWikiLogs(int page, int size) {
+        Page<WikiLog> result = wikiLogMapper.selectPage(new Page<>(page, size),
+                new LambdaQueryWrapper<WikiLog>().orderByDesc(WikiLog::getCreateTime));
+        return Result.success(result);
+    }
+
+    public Result<String> rebuildWiki() {
+        String msg = wikiCompilerService.rebuildAll();
+        return Result.success(msg);
     }
 
     public Result<Map<String, Object>> getKnowledgeStats() {

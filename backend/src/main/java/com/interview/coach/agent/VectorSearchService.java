@@ -122,6 +122,28 @@ public class VectorSearchService {
         return ready;
     }
 
+    /**
+     * 获取所有文档列表（供RAG多路召回使用）
+     */
+    public List<VectorDocument> getDocuments() {
+        return documents;
+    }
+
+    /**
+     * 获取所有embedding向量（供RAG多路召回使用）
+     */
+    public List<float[]> getEmbeddings() {
+        return embeddings;
+    }
+
+    /**
+     * 计算查询向量与指定文档的余弦相似度（供RAG Rerank使用）
+     */
+    public float cosineSimilarityWith(float[] queryEmbedding, int docIndex) {
+        if (docIndex < 0 || docIndex >= embeddings.size()) return 0f;
+        return cosineSimilarity(queryEmbedding, embeddings.get(docIndex));
+    }
+
     @Scheduled(fixedRate = 120000)
     public void retryInit() {
         if (ready || initRetryCount >= MAX_INIT_RETRIES) {

@@ -42,7 +42,7 @@
     <el-container>
       <el-header>
         <div class="header-content">
-          <span class="welcome">欢迎，{{ userStore.userInfo?.nickname || userStore.userInfo?.username }}</span>
+          <span class="welcome">欢迎，{{ userStore.userInfo?.nickname || userStore.userInfo?.username }}<el-tag v-if="userStore.userInfo?.role === 'ADMIN'" type="danger" size="small" style="margin-left: 8px">管理员</el-tag><el-tag v-else type="info" size="small" style="margin-left: 8px">用户</el-tag></span>
           <el-button type="danger" @click="handleLogout">退出登录</el-button>
         </div>
       </el-header>

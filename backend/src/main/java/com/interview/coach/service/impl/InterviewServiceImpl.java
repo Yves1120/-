@@ -6,6 +6,7 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import cn.hutool.json.JSONObject;
 import cn.hutool.json.JSONUtil;
+import com.interview.coach.common.BusinessException;
 import com.interview.coach.common.DifficultyLevel;
 import com.interview.coach.common.SessionStatus;
 import com.interview.coach.entity.*;
@@ -41,7 +42,7 @@ public class InterviewServiceImpl extends ServiceImpl<InterviewSessionMapper, In
     public InterviewSession startInterview(Long userId, Long positionId, Long resumeId, String difficulty) {
         JobPosition position = jobPositionService.getById(positionId);
         if (position == null) {
-            throw new RuntimeException("岗位不存在");
+            throw new BusinessException("岗位不存在");
         }
 
         InterviewSession session = new InterviewSession();
@@ -77,10 +78,10 @@ public class InterviewServiceImpl extends ServiceImpl<InterviewSessionMapper, In
         }
         InterviewSession session = getById(sessionId);
         if (session == null) {
-            throw new RuntimeException("面试会话不存在");
+            throw new BusinessException("面试会话不存在");
         }
         if (!SessionStatus.IN_PROGRESS.getValue().equals(session.getSessionStatus())) {
-            throw new RuntimeException("面试已结束");
+            throw new BusinessException("面试已结束");
         }
         JobPosition position = jobPositionService.getById(session.getPositionId());
         String resumeContent = null;
@@ -100,12 +101,12 @@ public class InterviewServiceImpl extends ServiceImpl<InterviewSessionMapper, In
     public InterviewRecord submitAnswer(Long sessionId, String answer) {
         InterviewSession session = getById(sessionId);
         if (session == null || !SessionStatus.IN_PROGRESS.getValue().equals(session.getSessionStatus())) {
-            throw new RuntimeException("面试已结束");
+            throw new BusinessException("面试已结束");
         }
 
         String question = SessionCache.getCurrentQuestion(sessionId);
         if (question == null) {
-            throw new RuntimeException("没有待回答的问题");
+            throw new BusinessException("没有待回答的问题");
         }
 
         int questionCount = SessionCache.getQuestionCount(sessionId);
@@ -191,7 +192,7 @@ public class InterviewServiceImpl extends ServiceImpl<InterviewSessionMapper, In
     public InterviewSession finishInterview(Long sessionId) {
         InterviewSession session = getById(sessionId);
         if (session == null || !SessionStatus.IN_PROGRESS.getValue().equals(session.getSessionStatus())) {
-            throw new RuntimeException("面试已结束");
+            throw new BusinessException("面试已结束");
         }
 
         List<InterviewRecord> records = getSessionRecords(sessionId);
@@ -254,7 +255,7 @@ public class InterviewServiceImpl extends ServiceImpl<InterviewSessionMapper, In
     public void deleteSession(Long sessionId, Long userId) {
         InterviewSession session = getById(sessionId);
         if (session == null || !session.getUserId().equals(userId)) {
-            throw new RuntimeException("无权删除该面试会话");
+            throw new BusinessException("无权删除该面试会话");
         }
         LambdaQueryWrapper<InterviewRecord> recordWrapper = new LambdaQueryWrapper<>();
         recordWrapper.eq(InterviewRecord::getSessionId, sessionId);
@@ -283,8 +284,16 @@ public class InterviewServiceImpl extends ServiceImpl<InterviewSessionMapper, In
     }
 
     @Override
-    public Map<String, Object> verifyRecordSignature(Long recordId) {
+    public Map<String, Object> verifyRecordSignature(Long recordId, Long userId) {
         InterviewRecord record = interviewRecordService.getById(recordId);
+        if (record == null) {
+            return dataSignatureUtil.verifyRecord(null);
+        }
+        // 通过 record 反查所属 session，校验当前用户是否有权访问该记录
+        InterviewSession session = getById(record.getSessionId());
+        if (session == null || !session.getUserId().equals(userId)) {
+            throw new BusinessException("无权查看该面试记录");
+        }
         return dataSignatureUtil.verifyRecord(record);
     }
 }

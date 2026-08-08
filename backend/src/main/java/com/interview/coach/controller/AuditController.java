@@ -5,6 +5,7 @@ import com.interview.coach.common.Result;
 import com.interview.coach.entity.AuditLog;
 import com.interview.coach.service.AuditService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.Map;
@@ -12,6 +13,7 @@ import java.util.Map;
 @RestController
 @RequestMapping("/api/audit")
 @RequiredArgsConstructor
+@PreAuthorize("hasRole('ADMIN')")
 public class AuditController {
 
     private final AuditService auditService;

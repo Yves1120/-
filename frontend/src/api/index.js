@@ -2,6 +2,28 @@ import axios from 'axios'
 import { ElMessage } from 'element-plus'
 import router from '@/router'
 
+// ====== SSE 流式解析（用于 Agent 流式对话） ======
+function parseSseEvent(raw) {
+  const lines = raw.split('\n')
+  let eventName = 'message'
+  let dataStr = ''
+  for (const line of lines) {
+    if (line.startsWith('event:')) eventName = line.slice(6).trim()
+    else if (line.startsWith('data:')) dataStr += line.slice(5).trim()
+  }
+  if (!dataStr) return null
+  try {
+    const data = JSON.parse(dataStr)
+    return {
+      type: data.type || eventName,
+      content: data.content ?? null,
+      toolName: data.toolName ?? null,
+      timestamp: data.timestamp ?? null
+    }
+  } catch {
+    return { type: eventName, content: dataStr, toolName: null, timestamp: null }
+  }
+}
 function createRequest(config = {}) {
   const instance = axios.create({
     baseURL: '/api',
@@ -36,9 +58,9 @@ function createRequest(config = {}) {
         ElMessage.warning('登录已过期，请重新登录')
         router.push('/login')
       } else if (error.response && error.response.status >= 500 && config && !config.__retried) {
-        // 5xx服务器错误自动重试一次
+        // 5xx服务器错误延迟500ms后重试一次，避免加剧服务端过载
         config.__retried = true
-        return instance(config)
+        return new Promise(resolve => setTimeout(() => resolve(instance(config)), 500))
       } else {
         ElMessage.error(error.message || '网络错误')
       }
@@ -127,6 +149,50 @@ export const agentAPI = {
   chat(sessionId, message) {
     return aiRequest.post('/agent/interview/message', { sessionId, message })
   },
+  /**
+   * 流式对话：POST SSE，通过 onEvent 回调推送事件。
+   * 事件 type: start/thinking/tool_call/tool_result/answer_chunk/done/error
+   * 返回 Promise<void>，done/error 时 resolve。
+   */
+  async chatStream(sessionId, message, { onEvent, signal } = {}) {
+    const token = sessionStorage.getItem('token')
+    const res = await fetch('/api/agent/interview/message/stream', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {})
+      },
+      body: JSON.stringify({ sessionId, message }),
+      signal
+    })
+    if (!res.ok) {
+      if (res.status === 401) {
+        sessionStorage.removeItem('token')
+        sessionStorage.removeItem('userInfo')
+      }
+      const err = new Error(`HTTP ${res.status}`)
+      err.status = res.status
+      throw err
+    }
+    const reader = res.body.getReader()
+    const decoder = new TextDecoder('utf-8')
+    let buffer = ''
+    while (true) {
+      const { done, value } = await reader.read()
+      if (done) break
+      buffer += decoder.decode(value, { stream: true })
+      let idx
+      while ((idx = buffer.indexOf('\n\n')) !== -1) {
+        const evt = parseSseEvent(buffer.slice(0, idx))
+        if (evt && onEvent) onEvent(evt)
+        buffer = buffer.slice(idx + 2)
+      }
+    }
+    if (buffer.trim()) {
+      const evt = parseSseEvent(buffer)
+      if (evt && onEvent) onEvent(evt)
+    }
+  },
   submitCode(sessionId, code, language) {
     return aiRequest.post('/agent/interview/code', { sessionId, code, language })
   },
@@ -177,5 +243,14 @@ export const adminApi = {
   },
   getTokenStats() {
     return request.get('/system/token-stats')
+  },
+  getWikiStats() {
+    return request.get('/knowledge/wiki/stats')
+  },
+  getWikiLogs(page = 1, size = 20) {
+    return request.get('/knowledge/wiki/logs', { params: { page, size } })
+  },
+  rebuildWiki() {
+    return aiRequest.post('/knowledge/wiki/rebuild')
   }
 }

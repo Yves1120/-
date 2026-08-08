@@ -28,6 +28,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -52,6 +53,7 @@ public class InterviewAgentService {
     private final com.interview.coach.service.ResumeService resumeService;
     private final DataSignatureUtil dataSignatureUtil;
     private final StringRedisTemplate redisTemplate;
+    private final LlmCircuitBreaker circuitBreaker;
 
     @Value("${agent.max-memory-messages:20}")
     private int maxMemoryMessages;
@@ -150,11 +152,20 @@ public class InterviewAgentService {
             "第三步：调用adjustDifficulty工具并传入较低分数(如0-10分)，降低后续难度\n" +
             "第四步（最后一步）：在解释完毕后，再搜索知识库出一道更简单的题目\n" +
             "关键：不要在解释之前就搜索新题目！必须先完整解释当前题目，再出下一题。\n\n" +
+            "【候选人声称'太简单'或要求提高难度但未实际回答的处理规则 - 最高优先级，必须严格遵守】\n" +
+            "当候选人说'太简单了'、'提高难度'、'换个难的'、'这题太基础'等，但没有对当前题目给出实质性回答时：\n" +
+            "1. 你必须明确指出：声称题目简单并不等于能回答好这道题，面试需要看到实际的技术回答\n" +
+            "2. 要求候选人先回答当前题目，例如：'好的，那请你先回答一下这道题，让我看看你的理解深度'\n" +
+            "3. 如果候选人仍然不给出实质性回答，继续要求其回答，不要因为他说简单就换题\n" +
+            "4. 调用adjustDifficulty工具时，必须传入0-20分的低分，因为候选人没有给出任何有效回答\n" +
+            "5. 绝对不能因为候选人声称题目简单就给出高分或提高难度！只有实际回答内容才能证明水平\n" +
+            "6. 如果候选人连续2次以上只说'太简单'而不给实质回答，在总结中必须标注为'回避作答'\n\n" +
             "【候选人回答优秀时的处理规则】\n" +
             "当候选人回答得很好(得分>=80分)时：\n" +
             "1. 给予肯定和赞赏，并指出其回答中与简历经历相呼应的亮点\n" +
             "2. 适当增加下一题的难度，但必须逐级提升，不能跨级\n" +
-            "3. 调用adjustDifficulty工具并传入当前高分\n\n" +
+            "3. 调用adjustDifficulty工具并传入当前高分\n" +
+            "重要：只有候选人给出了实质性的技术回答才能给高分！'太简单了'、'提高难度'等说法不算有效回答。\n\n" +
             "【候选人提问技术问题时的处理规则 - 必须严格遵守】\n" +
             "当候选人在面试中询问技术相关问题时（如'什么是xxx'、'能解释一下xxx吗'、'xxx是怎么回事'）：\n" +
             "1. 你必须详细解答候选人的技术问题，帮助其理解\n" +
@@ -201,11 +212,11 @@ public class InterviewAgentService {
                         .build(),
                 ToolSpecification.builder()
                         .name("verifyCode")
-                        .description("验证代码执行结果是否与预期输出匹配")
+                        .description("对代码做静态结构校验（不执行代码）：检测危险操作、入口方法与输出语句是否完整")
                         .parameters(JsonObjectSchema.builder()
-                                .addStringProperty("code", "要执行的代码")
+                                .addStringProperty("code", "要校验的代码")
                                 .addStringProperty("language", "编程语言")
-                                .addStringProperty("expectedOutput", "预期输出")
+                                .addStringProperty("expectedOutput", "预期输出（仅作参考，本工具不执行代码，无法实际比对）")
                                 .build())
                         .build(),
                 ToolSpecification.builder()
@@ -271,17 +282,60 @@ public class InterviewAgentService {
 
     private static final int LLM_MAX_RETRIES = 3;
 
+    /** 发送 SSE 流式事件；emitter 为 null（同步调用）时直接返回，不发送。 */
+    private void sendStreamEvent(SseEmitter emitter, String type, String content, String toolName) {
+        if (emitter == null) return;
+        try {
+            AgentStreamEvent event = new AgentStreamEvent(type, content, toolName, System.currentTimeMillis());
+            emitter.send(SseEmitter.event().name(type).data(JSONUtil.toJsonStr(event)));
+        } catch (Exception e) {
+            log.warn("[SSE] 发送事件失败 type={}, error={}", type, e.getMessage());
+        }
+    }
+
+    /**
+     * 将最终答案按标点切分成多个 answer_chunk 推送，模拟逐字输出效果。
+     * emitter 为 null 时直接返回，不影响同步调用路径。
+     */
+    private void streamAnswer(SseEmitter emitter, String answer) {
+        if (emitter == null || answer == null) return;
+        String[] chunks = answer.split("(?<=。)|(?<=\n)|(?<=；)|(?<=！)|(?<=？)");
+        for (String chunk : chunks) {
+            if (!chunk.isEmpty()) {
+                sendStreamEvent(emitter, "answer_chunk", chunk, null);
+            }
+        }
+    }
+
     private String callWithTools(ChatMemory memory) {
+        return callWithTools(memory, null);
+    }
+
+    /**
+     * 带 SSE 推送的工具调用循环。emitter 为 null 时与同步行为完全一致。
+     * 关键节点推送事件：start / thinking / tool_call / tool_result / answer_chunk / done / error
+     */
+    private String callWithTools(ChatMemory memory, SseEmitter emitter) {
+        if (!circuitBreaker.allowRequest()) {
+            log.warn("[熔断器] LLM调用被熔断，返回降级响应。状态={}", circuitBreaker.getState());
+            sendStreamEvent(emitter, "error", "AI服务当前负载较高，请稍后重试", null);
+            return circuitBreaker.getFallbackResponse();
+        }
+
         List<ToolSpecification> toolSpecs = buildToolSpecifications();
         Map<String, Integer> toolCallCount = new HashMap<>();
         long startTime = System.currentTimeMillis();
         long maxDurationMs = 60000L;
 
+        sendStreamEvent(emitter, "start", null, null);
+
         for (int i = 0; i < maxToolIterations; i++) {
             if (System.currentTimeMillis() - startTime > maxDurationMs) {
                 log.warn("[LLM调用] 工具调用超时(>{}ms), 迭代第{}次, 强制生成回答", maxDurationMs, i);
-                return forceGenerateAnswer(memory);
+                return forceGenerateAnswer(memory, emitter);
             }
+
+            sendStreamEvent(emitter, "thinking", "正在思考...", null);
 
             List<ChatMessage> allMessages = new ArrayList<>(memory.messages());
             ChatRequest chatRequest = ChatRequest.builder()
@@ -294,12 +348,19 @@ public class InterviewAgentService {
             Exception lastException = null;
 
             for (int retry = 0; retry < LLM_MAX_RETRIES; retry++) {
+                if (!circuitBreaker.allowRequest()) {
+                    log.warn("[熔断器] LLM调用在重试中被熔断，返回降级响应");
+                    sendStreamEvent(emitter, "error", "AI服务当前负载较高，请稍后重试", null);
+                    return circuitBreaker.getFallbackResponse();
+                }
                 try {
                     response = openAiChatModel.chat(chatRequest);
                     aiMessage = response.aiMessage();
+                    circuitBreaker.recordSuccess();
                     break;
                 } catch (Exception e) {
                     lastException = e;
+                    circuitBreaker.recordFailure();
                     boolean isTransient = e.getMessage() != null &&
                             (e.getMessage().contains("Connection reset") ||
                              e.getMessage().contains("timeout") ||
@@ -312,12 +373,14 @@ public class InterviewAgentService {
                         continue;
                     }
                     log.error("[LLM调用] AI模型调用失败, 迭代第{}次, 消息数={}, error={}", i, allMessages.size(), e.getMessage(), e);
+                    sendStreamEvent(emitter, "error", "AI服务暂时出现问题，请稍后重试", null);
                     return "抱歉，AI服务暂时出现问题，请稍后重试。（错误：AI模型调用失败 - " + e.getClass().getSimpleName() + "）";
                 }
             }
 
             if (aiMessage == null) {
                 log.error("[LLM调用] 全部{}次重试失败, 迭代第{}次, lastError={}", LLM_MAX_RETRIES, i, lastException != null ? lastException.getMessage() : "unknown");
+                sendStreamEvent(emitter, "error", "AI服务暂时不可用，请稍后重试", null);
                 return "抱歉，AI服务暂时不可用，请稍后重试。";
             }
 
@@ -327,7 +390,10 @@ public class InterviewAgentService {
                 } catch (Exception e) {
                     log.error("[上下文] AI消息写入Redis失败, error={}", e.getMessage(), e);
                 }
-                return aiMessage.text() != null ? aiMessage.text() : "抱歉，AI未能生成有效回复，请重新发送消息。";
+                String answer = aiMessage.text() != null ? aiMessage.text() : "抱歉，AI未能生成有效回复，请重新发送消息。";
+                streamAnswer(emitter, answer);
+                sendStreamEvent(emitter, "done", null, null);
+                return answer;
             }
 
             try {
@@ -351,7 +417,13 @@ public class InterviewAgentService {
                     continue;
                 }
 
+                sendStreamEvent(emitter, "tool_call", toolRequest.arguments(), toolRequest.name());
+
                 String result = executeTool(toolRequest);
+                // 工具结果可能很长，只推送摘要给前端，避免 SSE 包过大
+                String resultBrief = result != null && result.length() > 200 ? result.substring(0, 200) + "..." : result;
+                sendStreamEvent(emitter, "tool_result", resultBrief, toolRequest.name());
+
                 try {
                     ToolExecutionResultMessage resultMessage = ToolExecutionResultMessage.from(toolRequest, result);
                     memory.add(resultMessage);
@@ -366,10 +438,20 @@ public class InterviewAgentService {
             }
         }
 
-        return forceGenerateAnswer(memory);
+        return forceGenerateAnswer(memory, emitter);
     }
 
     private String forceGenerateAnswer(ChatMemory memory) {
+        return forceGenerateAnswer(memory, null);
+    }
+
+    private String forceGenerateAnswer(ChatMemory memory, SseEmitter emitter) {
+        if (!circuitBreaker.allowRequest()) {
+            log.warn("[熔断器] 强制回答被熔断，返回降级响应");
+            sendStreamEvent(emitter, "error", circuitBreaker.getFallbackResponse(), null);
+            return circuitBreaker.getFallbackResponse();
+        }
+
         List<ChatMessage> allMessages = new ArrayList<>(memory.messages());
         allMessages.add(UserMessage.from("请根据以上信息，直接给出你的回答。不要再调用任何工具。"));
 
@@ -379,17 +461,25 @@ public class InterviewAgentService {
                 .build();
 
         for (int retry = 0; retry < LLM_MAX_RETRIES; retry++) {
+            if (!circuitBreaker.allowRequest()) {
+                sendStreamEvent(emitter, "error", circuitBreaker.getFallbackResponse(), null);
+                return circuitBreaker.getFallbackResponse();
+            }
             try {
                 ChatResponse response = openAiChatModel.chat(chatRequest);
                 AiMessage aiMessage = response.aiMessage();
+                circuitBreaker.recordSuccess();
                 String text = aiMessage.text() != null ? aiMessage.text() : "抱歉，AI未能生成有效回复。";
                 try {
                     memory.add(aiMessage);
                 } catch (Exception e) {
                     log.error("[上下文] 强制回答写入Redis失败, error={}", e.getMessage(), e);
                 }
+                streamAnswer(emitter, text);
+                sendStreamEvent(emitter, "done", null, null);
                 return text;
             } catch (Exception e) {
+                circuitBreaker.recordFailure();
                 boolean isTransient = e.getMessage() != null &&
                         (e.getMessage().contains("Connection reset") ||
                          e.getMessage().contains("timeout") ||
@@ -402,13 +492,19 @@ public class InterviewAgentService {
                     continue;
                 }
                 log.error("[LLM调用] 强制生成回答失败, error={}", e.getMessage(), e);
+                sendStreamEvent(emitter, "error", "AI服务暂时出现问题，请稍后重试", null);
                 return "抱歉，AI服务暂时出现问题，无法生成回答。请稍后重试。";
             }
         }
+        sendStreamEvent(emitter, "error", "AI服务暂时不可用，请稍后重试", null);
         return "抱歉，AI服务暂时不可用，请稍后重试。";
     }
-
     private String generateSummaryDirectly(ChatMemory memory) {
+        if (!circuitBreaker.allowRequest()) {
+            log.warn("[熔断器] 生成总结被熔断，返回降级响应");
+            return "面试总结暂时无法生成，AI服务当前负载较高，请稍后重试。";
+        }
+
         List<ChatMessage> allMessages = new ArrayList<>(memory.messages());
 
         ChatRequest chatRequest = ChatRequest.builder()
@@ -417,9 +513,13 @@ public class InterviewAgentService {
                 .build();
 
         for (int retry = 0; retry < LLM_MAX_RETRIES; retry++) {
+            if (!circuitBreaker.allowRequest()) {
+                return "面试总结暂时无法生成，AI服务当前负载较高，请稍后重试。";
+            }
             try {
                 ChatResponse response = openAiChatModel.chat(chatRequest);
                 AiMessage aiMessage = response.aiMessage();
+                circuitBreaker.recordSuccess();
                 try {
                     memory.add(aiMessage);
                 } catch (Exception e) {
@@ -427,6 +527,7 @@ public class InterviewAgentService {
                 }
                 return aiMessage.text();
             } catch (Exception e) {
+                circuitBreaker.recordFailure();
                 boolean isTransient = e.getMessage() != null &&
                         (e.getMessage().contains("Connection reset") ||
                          e.getMessage().contains("timeout") ||
@@ -530,28 +631,55 @@ public class InterviewAgentService {
 
         String aiResponse = callWithTools(memory);
 
+        saveConversationRecord(sessionId, userId, "Agent面试问答", userMessage, aiResponse);
         conversationSummarizer.addMessage(sessionKey, "user", userMessage);
         conversationSummarizer.addMessage(sessionKey, "assistant", aiResponse);
-
-        LambdaQueryWrapper<InterviewRecord> countWrapper = new LambdaQueryWrapper<>();
-        countWrapper.eq(InterviewRecord::getSessionId, sessionId);
-        Long questionCount = recordMapper.selectCount(countWrapper);
-
-        InterviewRecord record = new InterviewRecord();
-        record.setSessionId(sessionId);
-        record.setUserId(userId);
-        record.setQuestionNumber(questionCount.intValue() + 1);
-        record.setQuestion("Agent面试问答");
-        record.setUserAnswer(userMessage);
-        record.setAiFeedback(aiResponse);
-        dataSignatureUtil.signRecord(record);
-        recordMapper.insert(record);
-
         knowledgeSearchTool.markQuestionAsked(sessionKey, userMessage);
 
         return Result.success(aiResponse);
     }
 
+    /**
+     * 流式对话：复用 chatInSession 的鉴权与上下文逻辑，但走带 SSE 推送的 callWithTools。
+     * 整个调用过程通过 emitter 推送思考/工具调用/工具结果/答案分块事件，最后 complete。
+     */
+    public void chatInSessionStream(Long sessionId, Long userId, String userMessage, SseEmitter emitter) {
+        String sessionKey = String.valueOf(sessionId);
+        ChatMemory memory = createChatMemory(sessionKey);
+        try {
+            if (!((RedisChatMemory) memory).exists()) {
+                sendStreamEvent(emitter, "error", "会话不存在或已结束", null);
+                emitter.complete();
+                return;
+            }
+            InterviewSession session = sessionMapper.selectById(sessionId);
+            if (session == null || !SessionStatus.IN_PROGRESS.getValue().equals(session.getSessionStatus())) {
+                sendStreamEvent(emitter, "error", "面试会话不存在或已结束", null);
+                emitter.complete();
+                return;
+            }
+            if (!session.getUserId().equals(userId)) {
+                sendStreamEvent(emitter, "error", "无权操作该面试会话", null);
+                emitter.complete();
+                return;
+            }
+
+            memory.add(UserMessage.from(userMessage));
+
+            String aiResponse = callWithTools(memory, emitter);
+
+            saveConversationRecord(sessionId, userId, "Agent面试问答", userMessage, aiResponse);
+            conversationSummarizer.addMessage(sessionKey, "user", userMessage);
+            conversationSummarizer.addMessage(sessionKey, "assistant", aiResponse);
+            knowledgeSearchTool.markQuestionAsked(sessionKey, userMessage);
+
+            emitter.complete();
+        } catch (Exception e) {
+            log.error("[Agent流式] 流式对话异常 sessionId={}, error={}", sessionId, e.getMessage(), e);
+            sendStreamEvent(emitter, "error", "AI服务异常，请稍后重试", null);
+            try { emitter.complete(); } catch (Exception ignore) { }
+        }
+    }
     public Result<String> submitCode(Long sessionId, Long userId, String code, String language) {
         String sessionKey = String.valueOf(sessionId);
         ChatMemory memory = createChatMemory(sessionKey);
@@ -575,19 +703,7 @@ public class InterviewAgentService {
 
         String aiResponse = callWithTools(memory);
 
-        LambdaQueryWrapper<InterviewRecord> countWrapper = new LambdaQueryWrapper<>();
-        countWrapper.eq(InterviewRecord::getSessionId, sessionId);
-        Long questionCount = recordMapper.selectCount(countWrapper);
-
-        InterviewRecord record = new InterviewRecord();
-        record.setSessionId(sessionId);
-        record.setUserId(userId);
-        record.setQuestionNumber(questionCount.intValue() + 1);
-        record.setQuestion(language + "代码提交");
-        record.setUserAnswer(code);
-        record.setAiFeedback(aiResponse);
-        dataSignatureUtil.signRecord(record);
-        recordMapper.insert(record);
+        saveConversationRecord(sessionId, userId, language + "代码提交", code, aiResponse);
 
         return Result.success(aiResponse);
     }
@@ -619,6 +735,7 @@ public class InterviewAgentService {
         int skippedQuestions = 0;
         int questionQuestions = 0;
         int codeSubmissions = 0;
+        int evadingQuestions = 0;
         for (InterviewRecord r : allRecords) {
             String answer = r.getUserAnswer();
             if (answer != null) {
@@ -627,11 +744,21 @@ public class InterviewAgentService {
                         trimmed.contains("没学过") || trimmed.contains("不了解") ||
                         trimmed.contains("不清楚") || trimmed.contains("不懂") ||
                         trimmed.contains("没思路") || trimmed.contains("跳过");
+                boolean isEvading = trimmed.contains("太简单") || trimmed.contains("太基础") ||
+                        trimmed.contains("提高难度") || trimmed.contains("换个难的") ||
+                        trimmed.contains("换一道") || trimmed.contains("换个题") ||
+                        trimmed.contains("难度太低") || trimmed.contains("太容易") ||
+                        trimmed.contains("出难点") || trimmed.contains("出难一点") ||
+                        trimmed.contains("这有什么难的") || trimmed.contains("小儿科") ||
+                        (trimmed.contains("简单") && trimmed.length() < 30) ||
+                        (trimmed.contains("难度") && !trimmed.contains("难度级别") && trimmed.length() < 30);
                 boolean isQuestion = trimmed.contains("请问") || trimmed.contains("什么是") ||
                         trimmed.contains("解释") || trimmed.contains("怎么回事") ||
                         trimmed.contains("什么意思") || trimmed.contains("为什么") ||
                         trimmed.endsWith("？") || trimmed.endsWith("?");
-                if (isSkip) {
+                if (isEvading && !isSkip) {
+                    evadingQuestions++;
+                } else if (isSkip) {
                     skippedQuestions++;
                 } else if (isQuestion && !isSkip) {
                     questionQuestions++;
@@ -650,8 +777,9 @@ public class InterviewAgentService {
                 "有效回答题数：%d\n" +
                 "表示不会/跳过的题数：%d\n" +
                 "提问求助的次数：%d\n" +
-                "代码提交次数：%d\n",
-                totalQuestions, answeredQuestions, skippedQuestions, questionQuestions, codeSubmissions
+                "代码提交次数：%d\n" +
+                "逃避回答的次数（声称太简单/要求提高难度但未实际回答）：%d\n",
+                totalQuestions, answeredQuestions, skippedQuestions, questionQuestions, codeSubmissions, evadingQuestions
         );
 
         String scoringRules =
@@ -662,7 +790,13 @@ public class InterviewAgentService {
                 "- 如果候选人有效回答了大部分题目但质量一般，综合评分在40-60分之间\n" +
                 "- 如果候选人有效回答了大部分题目且质量较好，综合评分在60-80分之间\n" +
                 "- 只有候选人有效回答了大部分题目且质量优秀时，综合评分才能超过80分\n" +
-                "重要：不要因为AI态度友好就给出高分！评分必须客观反映候选人的真实技术水平。\n";
+                "【逃避回答的严厉惩罚规则 - 必须严格执行】\n" +
+                "- 逃避回答（声称题目太简单、要求提高难度但未给出实质性技术回答）是最严重的面试失分行为\n" +
+                "- 如果逃避回答次数>=2次，综合评分不应超过30分，无论其他回答如何\n" +
+                "- 如果逃避回答次数>=1次且有效回答数<=2，综合评分不应超过20分\n" +
+                "- 逃避回答不计入有效回答，声称'太简单'不等于会做题\n" +
+                "重要：不要因为AI态度友好就给出高分！评分必须客观反映候选人的真实技术水平。\n" +
+                "声称题目简单但拒绝回答，比直接说不会更严重，说明候选人可能在回避自己不会的问题。\n";
 
         String summaryPrompt = String.format(
                 "面试即将结束。%s\n%s\n%s\n对话摘要：%s\n" +
@@ -683,7 +817,7 @@ public class InterviewAgentService {
         String summary = generateSummaryDirectly(memory);
 
         int totalScore = extractScore(summary);
-        totalScore = capScoreByStats(totalScore, answeredQuestions, skippedQuestions, totalQuestions);
+        totalScore = capScoreByStats(totalScore, answeredQuestions, skippedQuestions, evadingQuestions, totalQuestions);
 
         session.setSessionStatus(SessionStatus.COMPLETED.getValue());
         session.setEndTime(LocalDateTime.now());
@@ -705,11 +839,35 @@ public class InterviewAgentService {
         return Result.success(result);
     }
 
-    private int capScoreByStats(int aiScore, int answeredQuestions, int skippedQuestions, int totalQuestions) {
+    /**
+     * 保存对话记录到数据库
+     */
+    private void saveConversationRecord(Long sessionId, Long userId, String question, String userAnswer, String aiFeedback) {
+        LambdaQueryWrapper<InterviewRecord> countWrapper = new LambdaQueryWrapper<>();
+        countWrapper.eq(InterviewRecord::getSessionId, sessionId);
+        Long questionCount = recordMapper.selectCount(countWrapper);
+
+        InterviewRecord record = new InterviewRecord();
+        record.setSessionId(sessionId);
+        record.setUserId(userId);
+        record.setQuestionNumber(questionCount.intValue() + 1);
+        record.setQuestion(question);
+        record.setUserAnswer(userAnswer);
+        record.setAiFeedback(aiFeedback);
+        dataSignatureUtil.signRecord(record);
+        recordMapper.insert(record);
+    }
+
+    private int capScoreByStats(int aiScore, int answeredQuestions, int skippedQuestions, int evadingQuestions, int totalQuestions) {
         if (totalQuestions == 0) return 0;
         if (answeredQuestions == 0) return Math.min(aiScore, 10);
         if (answeredQuestions <= 1) return Math.min(aiScore, 20);
+        // 逃避回答惩罚：声称太简单但不回答，比直接说不会更严重
+        if (evadingQuestions >= 2) return Math.min(aiScore, 30);
+        if (evadingQuestions >= 1 && answeredQuestions <= 2) return Math.min(aiScore, 20);
         if (skippedQuestions >= answeredQuestions) return Math.min(aiScore, 40);
+        // 逃避回答+跳过的总和如果超过有效回答，也要惩罚
+        if (skippedQuestions + evadingQuestions >= answeredQuestions) return Math.min(aiScore, 35);
         double answerRate = (double) answeredQuestions / totalQuestions;
         if (answerRate < 0.3) return Math.min(aiScore, 30);
         if (answerRate < 0.5) return Math.min(aiScore, 50);
@@ -772,8 +930,8 @@ public class InterviewAgentService {
                 log.warn("[评分提取] 备用评分数字解析失败: {}", fallbackMatcher.group(1));
             }
         }
-        log.warn("[评分提取] 未能从总结中提取评分，使用默认值50");
-        return 50;
+        log.warn("[评分提取] 未能从总结中提取评分，使用默认值0");
+        return 0;
     }
 
     private String extractSuggestions(String summary) {

@@ -60,7 +60,7 @@ public class CodeExecutionTool {
 
     private static final int MAX_CODE_LENGTH = 5000;
 
-    @Tool("验证代码执行结果是否与预期输出匹配。参数：code-要执行的代码，language-编程语言，expectedOutput-预期输出")
+    @Tool("对代码做静态结构校验（不执行代码）：检测危险操作、入口方法与输出语句。参数：code-要校验的代码，language-编程语言，expectedOutput-预期输出")
     public String verifyCode(String code, String language, String expectedOutput) {
         if (code == null || code.length() > MAX_CODE_LENGTH) {
             return "代码长度超过限制（最大" + MAX_CODE_LENGTH + "字符）";

@@ -1,6 +1,8 @@
 package com.interview.coach.config;
 
+import com.interview.coach.common.BusinessException;
 import com.interview.coach.common.Result;
+import org.springframework.security.access.AccessDeniedException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -13,15 +15,40 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
+    /**
+     * 业务异常：消息为产品预期文案，可安全返回前端。
+     */
+    /**
+     * 权限不足：方法级 @PreAuthorize 拒绝时抛出，返回 403 而非 500。
+     */
+    @ExceptionHandler(AccessDeniedException.class)
+    public Result<Void> handleAccessDenied(AccessDeniedException e) {
+        log.warn("访问被拒绝: {}", e.getMessage());
+        return Result.forbidden("无权访问");
+    }
+    @ExceptionHandler(BusinessException.class)
+    public Result<Void> handleBusinessException(BusinessException e) {
+        log.warn("业务异常: {}", e.getMessage());
+        return Result.error(e.getMessage());
+    }
+
+    /**
+     * 参数校验异常：如 FileParserUtil 抛出的非法参数，返回 400。
+     */
+    @ExceptionHandler(IllegalArgumentException.class)
+    public Result<Void> handleIllegalArgument(IllegalArgumentException e) {
+        log.warn("参数非法: {}", e.getMessage());
+        return Result.badRequest(e.getMessage());
+    }
+
+    /**
+     * 未预期的运行时异常：可能是数据库/IO/空指针等系统错误，
+     * 不将原始 message 返回前端，避免泄露表名、字段名、堆栈等敏感信息。
+     */
     @ExceptionHandler(RuntimeException.class)
     public Result<Void> handleRuntimeException(RuntimeException e) {
         log.error("运行时异常", e);
-        String message = e.getMessage();
-        if (message != null && (message.contains("SQL") || message.contains("sql") ||
-                message.contains("Exception") || message.contains("at "))) {
-            return Result.error("操作失败，请稍后重试");
-        }
-        return Result.error(message);
+        return Result.error("操作失败，请稍后重试");
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)

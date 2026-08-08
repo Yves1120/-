@@ -1,5 +1,6 @@
 package com.interview.coach.controller;
 
+import com.interview.coach.annotation.RateLimit;
 import com.interview.coach.common.Result;
 import com.interview.coach.entity.Resume;
 import com.interview.coach.service.ResumeService;
@@ -15,11 +16,11 @@ import java.util.Map;
 @RestController
 @RequestMapping("/api/resume")
 @RequiredArgsConstructor
-@CrossOrigin
 public class ResumeController {
 
     private final ResumeService resumeService;
 
+    @RateLimit(permits = 2.0, message = "上传请求太频繁，请稍后再试")
     @PostMapping("/upload")
     public Result<Resume> uploadResume(Authentication authentication, @RequestParam("file") MultipartFile file) {
         Long userId = (Long) authentication.getPrincipal();
@@ -43,6 +44,7 @@ public class ResumeController {
         return Result.success(resume);
     }
 
+    @RateLimit(permits = 1.0, message = "AI分析请求太频繁，请稍后再试")
     @PostMapping("/{id}/analyze")
     public Result<Map<String, Object>> analyzeResume(Authentication authentication, @PathVariable Long id) {
         Long userId = (Long) authentication.getPrincipal();

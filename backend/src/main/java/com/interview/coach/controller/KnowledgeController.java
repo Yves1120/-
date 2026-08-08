@@ -1,8 +1,10 @@
 package com.interview.coach.controller;
 
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.interview.coach.entity.WikiLog;
 import com.interview.coach.common.Result;
 import com.interview.coach.entity.KnowledgeArticle;
+import com.interview.coach.annotation.RateLimit;
 import com.interview.coach.service.KnowledgeService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.Authentication;
@@ -53,6 +55,7 @@ public class KnowledgeController {
         return knowledgeService.getKnowledgeDetail(id);
     }
 
+    @RateLimit(permits = 3.0, message = "点赞请求太频繁，请稍后再试")
     @PostMapping("/{id}/like")
     public Result<String> like(@PathVariable Long id) {
         return knowledgeService.likeKnowledge(id);
@@ -62,6 +65,22 @@ public class KnowledgeController {
     public Result<String> delete(@PathVariable Long id, Authentication authentication) {
         Long userId = (Long) authentication.getPrincipal();
         return knowledgeService.deleteKnowledge(id, userId);
+    }
+
+    @GetMapping("/wiki/stats")
+    public Result<Map<String, Object>> wikiStats() {
+        return knowledgeService.getWikiStats();
+    }
+
+    @GetMapping("/wiki/logs")
+    public Result<Page<WikiLog>> wikiLogs(@RequestParam(defaultValue = "1") int page,
+                                          @RequestParam(defaultValue = "20") int size) {
+        return knowledgeService.getWikiLogs(page, size);
+    }
+
+    @PostMapping("/wiki/rebuild")
+    public Result<String> rebuildWiki() {
+        return knowledgeService.rebuildWiki();
     }
 
     @GetMapping("/stats")
