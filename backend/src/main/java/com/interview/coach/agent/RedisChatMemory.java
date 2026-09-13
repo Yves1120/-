@@ -39,9 +39,8 @@ public class RedisChatMemory implements ChatMemory {
             "  if decoded and decoded.type == 'SYSTEM' then isSystem = true end\n" +
             "end\n" +
             "if isSystem then\n" +
-            "  if size - 1 > maxMsg then\n" +
-            "    redis.call('LTRIM', key, 1, maxMsg)\n" +
-            "  end\n" +
+            "  redis.call('LTRIM', key, -(maxMsg - 1), -1)\n" +
+            "  redis.call('LPUSH', key, firstMsg)\n" +
             "else\n" +
             "  redis.call('LTRIM', key, size - maxMsg, -1)\n" +
             "end\n" +

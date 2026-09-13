@@ -54,25 +54,34 @@ public class AgentInterviewController {
 
     @RateLimit(permits = 2.0, message = "AI面试请求太频繁，请稍后再试")
     @PostMapping("/start")
-    public Result<Map<String, Object>> startInterview(@RequestBody Map<String, Object> request) {
+    public CompletableFuture<Result<Map<String, Object>>> startInterview(@RequestBody Map<String, Object> request) {
         Long userId = currentUserId();
         if (userId == null) {
-            return Result.unauthorized("请先登录");
+            return CompletableFuture.completedFuture(Result.unauthorized("请先登录"));
         }
         if (request.get("positionId") == null) {
-            return Result.error("岗位ID不能为空");
+            return CompletableFuture.completedFuture(Result.error("岗位ID不能为空"));
         }
         if (request.get("positionName") == null) {
-            return Result.error("岗位名称不能为空");
+            return CompletableFuture.completedFuture(Result.error("岗位名称不能为空"));
         }
         Long positionId = parseLong(request.get("positionId"));
         if (positionId == null) {
-            return Result.badRequest("岗位ID格式错误");
+            return CompletableFuture.completedFuture(Result.badRequest("岗位ID格式错误"));
         }
         String positionName = (String) request.get("positionName");
         String difficulty = (String) request.getOrDefault("difficulty", "MEDIUM");
         Long resumeId = request.get("resumeId") != null ? parseLong(request.get("resumeId")) : null;
-        return interviewAgentService.startAgentInterview(userId, positionId, positionName, difficulty, resumeId);
+        // 启动面试包含完整 LLM 工具循环（最长 60s+），必须与其他端点一样放入 agentExecutor，
+        // 避免 Tomcat 请求线程被长任务占满
+        try {
+            return CompletableFuture.supplyAsync(
+                    () -> interviewAgentService.startAgentInterview(userId, positionId, positionName, difficulty, resumeId),
+                    agentExecutor
+            ).exceptionally(ex -> handleAsyncException("Agent面试启动", positionId, ex));
+        } catch (RejectedExecutionException ex) {
+            return CompletableFuture.completedFuture(handleAsyncException("Agent面试启动", positionId, ex));
+        }
     }
 
     @RateLimit(permits = 3.0, message = "AI对话请求太频繁，请稍后再试")
@@ -90,10 +99,14 @@ public class AgentInterviewController {
         if (message == null || message.isBlank()) {
             return CompletableFuture.completedFuture(Result.badRequest("消息不能为空"));
         }
-        return CompletableFuture.supplyAsync(
-                () -> interviewAgentService.chatInSession(sessionId, userId, message),
-                agentExecutor
-        ).exceptionally(ex -> handleAsyncException("Agent对话", sessionId, ex));
+        try {
+            return CompletableFuture.supplyAsync(
+                    () -> interviewAgentService.chatInSession(sessionId, userId, message),
+                    agentExecutor
+            ).exceptionally(ex -> handleAsyncException("Agent对话", sessionId, ex));
+        } catch (RejectedExecutionException ex) {
+            return CompletableFuture.completedFuture(handleAsyncException("Agent对话", sessionId, ex));
+        }
     }
 
     @RateLimit(permits = 3.0, message = "AI对话请求太频繁，请稍后再试")
@@ -116,14 +129,19 @@ public class AgentInterviewController {
         final Long sid = sessionId;
         final Long uid = userId;
         final String msg = message;
-        CompletableFuture.runAsync(() -> {
-            interviewAgentService.chatInSessionStream(sid, uid, msg, emitter);
-        }, agentExecutor).exceptionally(ex -> {
-            Throwable cause = ex instanceof CompletionException ? ex.getCause() : ex;
-            log.error("[Agent对话流式] 异常 sessionId={}, error={}", sid, cause.getMessage(), cause);
-            try { emitter.complete(); } catch (Exception ignore) { }
-            return null;
-        });
+        try {
+            CompletableFuture.runAsync(() -> {
+                interviewAgentService.chatInSessionStream(sid, uid, msg, emitter);
+            }, agentExecutor).exceptionally(ex -> {
+                Throwable cause = ex instanceof CompletionException ? ex.getCause() : ex;
+                log.error("[Agent对话流式] 异常 sessionId={}, error={}", sid, cause.getMessage(), cause);
+                try { emitter.complete(); } catch (Exception ignore) { }
+                return null;
+            });
+        } catch (RejectedExecutionException ex) {
+            log.warn("[Agent对话流式] 线程池已满 sessionId={}", sid);
+            return ResponseEntity.status(org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE).build();
+        }
         emitter.onTimeout(() -> { log.warn("[Agent对话流式] 超时 sessionId={}", sid); emitter.complete(); });
         emitter.onError(ex -> log.warn("[Agent对话流式] emitter错误 sessionId={}, error={}", sid, ex.getMessage()));
         return ResponseEntity.ok(emitter);
@@ -147,10 +165,14 @@ public class AgentInterviewController {
         if (language == null || language.isBlank()) {
             return CompletableFuture.completedFuture(Result.badRequest("编程语言不能为空"));
         }
-        return CompletableFuture.supplyAsync(
-                () -> interviewAgentService.submitCode(sessionId, userId, code, language),
-                agentExecutor
-        ).exceptionally(ex -> handleAsyncException("Agent代码提交", sessionId, ex));
+        try {
+            return CompletableFuture.supplyAsync(
+                    () -> interviewAgentService.submitCode(sessionId, userId, code, language),
+                    agentExecutor
+            ).exceptionally(ex -> handleAsyncException("Agent代码提交", sessionId, ex));
+        } catch (RejectedExecutionException ex) {
+            return CompletableFuture.completedFuture(handleAsyncException("Agent代码提交", sessionId, ex));
+        }
     }
 
     @GetMapping("/history")
@@ -173,10 +195,14 @@ public class AgentInterviewController {
         if (sessionId == null) {
             return CompletableFuture.completedFuture(Result.badRequest("会话ID不能为空"));
         }
-        return CompletableFuture.supplyAsync(
-                () -> interviewAgentService.finishAgentInterview(sessionId, userId),
-                agentExecutor
-        ).exceptionally(ex -> handleAsyncException("Agent结束面试", sessionId, ex));
+        try {
+            return CompletableFuture.supplyAsync(
+                    () -> interviewAgentService.finishAgentInterview(sessionId, userId),
+                    agentExecutor
+            ).exceptionally(ex -> handleAsyncException("Agent结束面试", sessionId, ex));
+        } catch (RejectedExecutionException ex) {
+            return CompletableFuture.completedFuture(handleAsyncException("Agent结束面试", sessionId, ex));
+        }
     }
 
     /**

@@ -43,6 +43,27 @@ public class AgentThreadPoolConfig {
         return executor;
     }
 
+    /**
+     * Spring @Async（审计日志、Token统计等轻量异步任务）的默认线程池。
+     * 命名为 taskExecutor，使 @Async 在存在多个 Executor bean 时按名称解析到本池，
+     * 避免无界的 SimpleAsyncTaskExecutor，也不占用 agentExecutor 的面试线程配额。
+     */
+    @Bean("taskExecutor")
+    public ThreadPoolTaskExecutor taskExecutor() {
+        ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
+        executor.setCorePoolSize(2);
+        executor.setMaxPoolSize(4);
+        executor.setQueueCapacity(1000);
+        executor.setThreadNamePrefix("async-task-");
+        // 审计/统计不能丢：队列满时由调用线程执行，形成背压
+        executor.setRejectedExecutionHandler(new ThreadPoolExecutor.CallerRunsPolicy());
+        executor.setWaitForTasksToCompleteOnShutdown(true);
+        executor.setAwaitTerminationSeconds(15);
+        executor.initialize();
+        log.info("通用异步任务线程池初始化完成: core=2, max=4, queue=1000");
+        return executor;
+    }
+
     private RejectedExecutionHandler rejectedExecutionHandler() {
         return (Runnable r, ThreadPoolExecutor executor) -> {
             log.warn("Agent线程池已满，拒绝新任务。活跃={}, 队列={}, 拒绝策略=AbortPolicy",

@@ -22,8 +22,9 @@ spring:
     driver-class-name: com.mysql.cj.jdbc.Driver
     url: jdbc:mysql://localhost:3306/interview_coach?useUnicode=true&characterEncoding=utf-8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
     username: ${DB_USERNAME:root}
-    # 生产环境请通过环境变量设置 DB_PASSWORD，不要使用默认值
-    password: ${DB_PASSWORD:123456}
+    # 必须通过环境变量 DB_PASSWORD 提供（本地开发值在 gitignore 的 application-local.yml 中）；
+    # 不设置默认值，缺失时启动即报错，避免弱密码默认值随仓库泄露
+    password: ${DB_PASSWORD}
 
   data:
     redis:
@@ -49,8 +50,9 @@ mybatis-plus:
     map-underscore-to-camel-case: true
 
 jwt:
-  # 生产环境请通过环境变量设置 JWT_SECRET，不要使用默认值
-  secret: ${JWT_SECRET:interview-coach-jwt-secret-key-2024-very-long-secret}
+  # 必须通过环境变量 JWT_SECRET 提供（本地开发值在 application-local.yml 中）；
+  # 使用默认密钥意味着任何拿到仓库的人都能伪造任意用户的 JWT
+  secret: ${JWT_SECRET}
   expiration: 86400000
 
 ai:
@@ -98,8 +100,8 @@ file:
 
 data:
   signature:
-    # 生产环境请通过环境变量设置 DATA_SIGNATURE_SECRET，不要使用默认值
-    secret: ${DATA_SIGNATURE_SECRET:interview-coach-data-signature-secret-2024}
+    # 必须通过环境变量 DATA_SIGNATURE_SECRET 提供（本地开发值在 application-local.yml 中）
+    secret: ${DATA_SIGNATURE_SECRET}
 
 knife4j:
   enable: true

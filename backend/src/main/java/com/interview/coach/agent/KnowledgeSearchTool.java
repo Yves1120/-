@@ -1,5 +1,8 @@
 package com.interview.coach.agent;
 
+import cn.hutool.json.JSONArray;
+import cn.hutool.json.JSONObject;
+import cn.hutool.json.JSONUtil;
 import com.interview.coach.entity.KnowledgeArticle;
 import com.interview.coach.mapper.KnowledgeArticleMapper;
 import dev.langchain4j.agent.tool.Tool;
@@ -141,16 +144,37 @@ public class KnowledgeSearchTool {
 
     @Tool("获取指定职位和难度的面试题库列表，sessionId为当前会话ID用于排除已问过的题目。position为职位方向如Java后端、前端、算法等，difficulty为难度级别：easy(简单)、medium(中等)、hard(困难)，传空则返回所有难度")
     public String getQuestionBank(String position, String difficulty, String sessionId) {
-        // 缓存检查：题库列表相对稳定（排除已问题目在应用层处理）
         String cacheKey = LlmResponseCache.generateKey("getQuestionBank", position, difficulty != null ? difficulty : "all");
+        Set<String> asked = sessionId != null ? getAskedQuestions(sessionId) : Collections.emptySet();
         String cached = searchCache.get(cacheKey);
+
+        // 缓存里存的是原始题库（未过滤），已问题目的排除在每次访问时执行，
+        // 否则缓存命中会把已问题目重新返回给面试官
         if (cached != null) {
             log.info("[知识库缓存] 命中题库缓存, position={}, difficulty={}", position, difficulty);
-            // 缓存的是完整题库，需要过滤已问题目
-            return filterAskedQuestions(cached, sessionId);
+            if (!cached.startsWith("[")) {
+                return cached; // "未找到..."的负面缓存
+            }
+            List<KnowledgeEntry> parsed = deserializeEntries(cached);
+            if (!parsed.isEmpty()) {
+                return renderQuestionList(parsed, asked);
+            }
+            // 反序列化失败，按缓存未命中处理，穿透重建
         }
 
-        Set<String> askedQuestions = sessionId != null ? getAskedQuestions(sessionId) : Collections.emptySet();
+        List<KnowledgeEntry> results = loadQuestionBank(position, difficulty, asked);
+
+        if (results.isEmpty()) {
+            String notFound = "未找到与职位[" + position + "]和难度[" + difficulty + "]相关的面试题。请尝试其他条件。";
+            searchCache.put(cacheKey, notFound, 5 * 60 * 1000L);
+            return notFound;
+        }
+
+        searchCache.put(cacheKey, serializeEntries(results), 10 * 60 * 1000L); // 题库原始列表缓存10分钟
+        return renderQuestionList(results, asked);
+    }
+
+    private List<KnowledgeEntry> loadQuestionBank(String position, String difficulty, Set<String> askedQuestions) {
         List<KnowledgeEntry> results = new ArrayList<>();
 
         // 优先使用 Wiki 编译知识库检索题目
@@ -185,36 +209,72 @@ public class KnowledgeSearchTool {
                 }
             }
         }
-
-        if (results.isEmpty()) {
-            String notFound = "未找到与职位[" + position + "]和难度[" + difficulty + "]相关的面试题。请尝试其他条件。";
-            searchCache.put(cacheKey, notFound, 5 * 60 * 1000L);
-            return notFound;
-        }
-
-        StringBuilder sb = new StringBuilder();
-        sb.append("找到").append(results.size()).append("道面试题：\n\n");
-        for (int i = 0; i < results.size(); i++) {
-            KnowledgeEntry ke = results.get(i);
-            sb.append(i + 1).append(". 【").append(ke.difficulty).append("】").append(ke.question).append("\n");
-        }
-        sb.append("\n如需查看某道题的详细回答，请使用searchKnowledge工具搜索对应主题。");
-
-        String result = sb.toString();
-        searchCache.put(cacheKey, result, 10 * 60 * 1000L); // 题库缓存10分钟
-        return result;
+        return results;
     }
 
     /**
-     * 从缓存结果中过滤已问过的题目
+     * 渲染题库列表，排除本场面试已问过的题目。
+     * asked 集合中存有面试官的历史回复（包含所问的题目原文），若题库题目逐字出现在
+     * 某条历史回复中，即视为已问过。
      */
-    private String filterAskedQuestions(String cachedResult, String sessionId) {
-        if (sessionId == null) return cachedResult;
-        Set<String> asked = getAskedQuestions(sessionId);
-        if (asked.isEmpty()) return cachedResult;
-        // 简单过滤：如果已问题目出现在缓存结果中，标记排除
-        // 由于缓存的是完整列表，这里只做基本过滤，不重新查询
-        return cachedResult;
+    private String renderQuestionList(List<KnowledgeEntry> results, Set<String> asked) {
+        StringBuilder sb = new StringBuilder();
+        int shown = 0;
+        for (KnowledgeEntry ke : results) {
+            if (isAsked(ke.question, asked)) {
+                continue;
+            }
+            sb.append(++shown).append(". 【").append(ke.difficulty).append("】").append(ke.question).append("\n");
+        }
+        if (shown == 0) {
+            return "题库中该职位/难度的候选题目均已在本次面试中问过，请根据已有信息继续提问、深入追问或调整难度。";
+        }
+        sb.append("\n如需查看某道题的详细回答，请使用searchKnowledge工具搜索对应主题。");
+        return sb.toString();
+    }
+
+    private boolean isAsked(String question, Set<String> asked) {
+        if (question == null || question.length() < 8 || asked.isEmpty()) {
+            return false;
+        }
+        for (String askedText : asked) {
+            if (askedText != null && askedText.length() >= 10 && askedText.contains(question)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private String serializeEntries(List<KnowledgeEntry> results) {
+        JSONArray arr = new JSONArray();
+        for (KnowledgeEntry ke : results) {
+            JSONObject obj = new JSONObject();
+            obj.set("topic", ke.topic);
+            obj.set("difficulty", ke.difficulty);
+            obj.set("question", ke.question);
+            obj.set("answer", ke.answer);
+            arr.add(obj);
+        }
+        return arr.toString();
+    }
+
+    private List<KnowledgeEntry> deserializeEntries(String json) {
+        try {
+            List<KnowledgeEntry> list = new ArrayList<>();
+            for (Object o : JSONUtil.parseArray(json)) {
+                JSONObject obj = (JSONObject) o;
+                list.add(new KnowledgeEntry(
+                        obj.getStr("topic", ""),
+                        obj.getStr("difficulty", ""),
+                        obj.getStr("question", ""),
+                        obj.getStr("answer", "")
+                ));
+            }
+            return list;
+        } catch (Exception e) {
+            log.warn("[知识库] 题库缓存反序列化失败，将重新加载: {}", e.getMessage());
+            return Collections.emptyList();
+        }
     }
 
     private static class KnowledgeEntry {

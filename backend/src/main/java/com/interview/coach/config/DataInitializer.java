@@ -7,6 +7,7 @@ import com.interview.coach.mapper.UserMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.CommandLineRunner;
+import org.springframework.core.env.Environment;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
@@ -23,6 +24,7 @@ public class DataInitializer implements CommandLineRunner {
     private final JobPositionMapper jobPositionMapper;
     private final PasswordEncoder passwordEncoder;
     private final JdbcTemplate jdbcTemplate;
+    private final Environment environment;
 
     @Override
     public void run(String... args) throws Exception {
@@ -304,8 +306,18 @@ public class DataInitializer implements CommandLineRunner {
                 admin.setUsername("admin");
                 String adminPassword = System.getenv("ADMIN_INIT_PASSWORD");
                 if (adminPassword == null || adminPassword.isBlank()) {
-                    // 本地开发默认密码，生产环境请通过环境变量 ADMIN_INIT_PASSWORD 设置强密码
-                    adminPassword = "123456";
+                    boolean isLocal = Arrays.asList(environment.getActiveProfiles()).contains("local");
+                    if (isLocal) {
+                        // 仅本地开发 profile 允许默认密码
+                        adminPassword = "123456";
+                        log.warn("[初始化] 使用本地开发默认管理员密码（profile=local）。"
+                                + "生产环境必须通过环境变量 ADMIN_INIT_PASSWORD 设置强密码");
+                    } else {
+                        // 生产环境未设置密码时生成随机密码，仅启动日志打印一次
+                        adminPassword = java.util.UUID.randomUUID().toString().replace("-", "").substring(0, 16);
+                        log.warn("[初始化] 未设置 ADMIN_INIT_PASSWORD，已为 admin 生成随机密码"
+                                + "（仅此一次打印，请立即保存并尽快修改）：{}", adminPassword);
+                    }
                 }
                 admin.setPassword(passwordEncoder.encode(adminPassword));
                 admin.setNickname("管理员");

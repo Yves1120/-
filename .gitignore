@@ -37,3 +37,12 @@ uploads/
 # ===== Logs =====
 logs/
 *.log
+
+# ===== Redis dump / 临时文件 =====
+dump.rdb
+.tmp_check/
+.codex-tmp/
+frontend/vite.config.js.timestamp-*.mjs
+
+# ===== 本地审查报告(不公开) =====
+code-review-report*.md

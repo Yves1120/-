@@ -1,6 +1,14 @@
 import axios from 'axios'
 import { ElMessage } from 'element-plus'
 import router from '@/router'
+import { useUserStore } from '@/store'
+
+function requireLogin() {
+  useUserStore().logout()
+  if (router.currentRoute.value.path !== '/login') {
+    router.push({ path: '/login', query: { redirect: router.currentRoute.value.fullPath } })
+  }
+}
 
 // ====== SSE 流式解析（用于 Agent 流式对话） ======
 function parseSseEvent(raw) {
@@ -45,7 +53,8 @@ function createRequest(config = {}) {
     response => {
       const res = response.data
       if (res.code !== 200) {
-        ElMessage.error(res.message || '请求失败')
+        if (res.code === 401) requireLogin()
+        else ElMessage.error(res.message || '请求失败')
         return Promise.reject(new Error(res.message || '请求失败'))
       }
       return res
@@ -53,12 +62,10 @@ function createRequest(config = {}) {
     error => {
       const config = error.config
       if (error.response && error.response.status === 401) {
-        sessionStorage.removeItem('token')
-        sessionStorage.removeItem('userInfo')
+        requireLogin()
         ElMessage.warning('登录已过期，请重新登录')
-        router.push('/login')
-      } else if (error.response && error.response.status >= 500 && config && !config.__retried) {
-        // 5xx服务器错误延迟500ms后重试一次，避免加剧服务端过载
+      } else if (error.response && error.response.status >= 500 && config?.method?.toLowerCase() === 'get' && !config.__retried) {
+        // 仅重试只读请求，避免重复创建会话或重复结束面试
         config.__retried = true
         return new Promise(resolve => setTimeout(() => resolve(instance(config)), 500))
       } else {
@@ -167,10 +174,9 @@ export const agentAPI = {
     })
     if (!res.ok) {
       if (res.status === 401) {
-        sessionStorage.removeItem('token')
-        sessionStorage.removeItem('userInfo')
+        requireLogin()
       }
-      const err = new Error(`HTTP ${res.status}`)
+      const err = new Error(res.status === 503 ? 'AI面试服务当前繁忙，请稍后重试' : `HTTP ${res.status}`)
       err.status = res.status
       throw err
     }

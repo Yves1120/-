@@ -1,6 +1,7 @@
 package com.interview.coach.controller;
 
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.interview.coach.annotation.RateLimit;
 import com.interview.coach.common.Result;
 import com.interview.coach.entity.Skill;
 import com.interview.coach.entity.SkillVersion;
@@ -36,18 +37,22 @@ public class SkillController {
         return skillService.getMySkills(userId, page, size);
     }
 
+    // Skill 的增删改在 Service 层校验归属（仅创建者或管理员可操作），这里统一加限流防刷
+    @RateLimit(permits = 1.0, message = "操作过于频繁，请稍后重试")
     @PostMapping("/create")
     public Result<Skill> create(@RequestBody Skill skill, Authentication authentication) {
         Long userId = (Long) authentication.getPrincipal();
         return skillService.createSkill(skill, userId);
     }
 
+    @RateLimit(permits = 1.0, message = "操作过于频繁，请稍后重试")
     @PutMapping("/update")
     public Result<Skill> update(@RequestBody Skill skill, Authentication authentication) {
         Long userId = (Long) authentication.getPrincipal();
         return skillService.updateSkill(skill, userId);
     }
 
+    @RateLimit(permits = 1.0, message = "操作过于频繁，请稍后重试")
     @PutMapping("/{id}/status")
     public Result<Skill> changeStatus(@PathVariable Long id, @RequestParam String status, Authentication authentication) {
         Long userId = (Long) authentication.getPrincipal();
@@ -64,6 +69,7 @@ public class SkillController {
         return skillService.getSkillVersions(id);
     }
 
+    @RateLimit(permits = 1.0, message = "操作过于频繁，请稍后重试")
     @DeleteMapping("/{id}")
     public Result<String> delete(@PathVariable Long id, Authentication authentication) {
         Long userId = (Long) authentication.getPrincipal();

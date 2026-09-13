@@ -3,7 +3,7 @@
     <div class="chat-area">
       <div class="chat-header">
         <span class="header-title">AI 智能面试官</span>
-        <el-tag v-if="sessionId" type="info" size="small">会话进行中</el-tag>
+        <el-tag v-if="sessionId" type="info" size="small">{{ interviewFinished ? '面试已结束' : '会话进行中' }}</el-tag>
       </div>
 
       <el-scrollbar ref="scrollbarRef" class="chat-messages">
@@ -58,14 +58,14 @@
           v-model="inputMessage"
           placeholder="输入你的回答..."
           @keyup.enter="sendMessage"
-          :disabled="responding || loading || !sessionId || finishLoading"
+          :disabled="responding || loading || !sessionId || finishLoading || interviewFinished || !canContinue"
           clearable
           size="large"
         />
         <el-button
           type="primary"
           @click="sendMessage"
-          :disabled="!inputMessage.trim() || responding || loading || !sessionId || finishLoading"
+          :disabled="!inputMessage.trim() || responding || loading || !sessionId || finishLoading || interviewFinished || !canContinue"
           size="large"
         >
           发送
@@ -125,7 +125,7 @@
           type="success"
           @click="submitCode"
           :loading="codeSubmitting"
-          :disabled="!codeContent.trim() || !sessionId"
+          :disabled="!codeContent.trim() || !sessionId || interviewFinished || !canContinue"
           style="width: 100%"
           size="large"
         >
@@ -136,7 +136,7 @@
       <el-button
         type="danger"
         @click="finishInterview"
-        :disabled="!sessionId || finishLoading"
+        :disabled="!sessionId || finishLoading || responding || codeSubmitting || interviewFinished"
         :loading="finishLoading"
         size="large"
         style="width: 100%"
@@ -194,6 +194,8 @@ const resumeId = route.query.resumeId || ''
 
 const sessionId = ref('')
 const interviewFinished = ref(false)
+const canContinue = ref(true)
+const streamAbort = ref(null)
 const finishLoading = ref(false)
 const messages = ref([])
 const inputMessage = ref('')
@@ -236,10 +238,18 @@ function scrollToBottom() {
 
 async function startSession() {
   if (existingSessionId) {
+    loading.value = true
     sessionId.value = existingSessionId
     try {
       const res = await agentAPI.getHistory(existingSessionId)
-      const history = res.data || []
+      const history = res.data?.messages || []
+      if (!Array.isArray(history) || !res.data?.session) throw new Error('会话历史格式错误')
+      interviewFinished.value = res.data.session.sessionStatus !== 'IN_PROGRESS'
+      canContinue.value = res.data.canContinue !== false
+      if (!interviewFinished.value && !canContinue.value) ElMessage.warning('对话缓存已过期，历史记录仍在，可结束面试生成报告')
+      if (history.length === 0 && interviewFinished.value) {
+        ElMessage.info('该面试已结束，可在历史记录查看报告')
+      }
       for (const entry of history) {
         if (entry.role === 'user') {
           messages.value.push({ role: 'user', content: entry.content })
@@ -249,9 +259,11 @@ async function startSession() {
       }
       questionCount.value = messages.value.filter(m => m.role === 'user').length
       scrollToBottom()
-    } catch {
-      ElMessage.error('恢复会话失败，请重新开始面试')
+    } catch (err) {
+      ElMessage.error(err?.message || '恢复会话失败，请重新尝试')
       sessionId.value = ''
+    } finally {
+      loading.value = false
     }
     return
   }
@@ -266,6 +278,7 @@ async function startSession() {
     })
     const sessionData = res.data.session || res.data
     sessionId.value = sessionData.id || sessionData.sessionId
+    await router.replace({ query: { ...route.query, sessionId: sessionId.value } })
     const firstQuestion = res.data.firstQuestion || res.data.question
     if (firstQuestion) {
       messages.value.push({
@@ -284,7 +297,7 @@ async function startSession() {
 
 async function sendMessage() {
   const text = inputMessage.value.trim()
-  if (!text || responding.value || loading.value || !sessionId.value) return
+  if (!text || responding.value || loading.value || !sessionId.value || interviewFinished.value || !canContinue.value) return
 
   messages.value.push({ role: 'user', content: text })
   inputMessage.value = ''
@@ -292,12 +305,15 @@ async function sendMessage() {
   scrollToBottom()
 
   // 创建一个流式 AI 气泡，通过 SSE 事件逐步更新（思考状态 / 工具调用 / 答案分块）
-  const aiMsg = { role: 'ai', content: '', status: '正在准备...', tools: [] }
-  messages.value.push(aiMsg)
+  messages.value.push({ role: 'ai', content: '', status: '正在准备...', tools: [] })
+  const aiMsg = messages.value[messages.value.length - 1]
 
   responding.value = true
+  const abortController = new AbortController()
+  streamAbort.value = abortController
   try {
     await agentAPI.chatStream(sessionId.value, text, {
+      signal: abortController.signal,
       onEvent: (evt) => {
         switch (evt.type) {
           case 'start':
@@ -344,9 +360,12 @@ async function sendMessage() {
       difficultyTimer.value = setTimeout(() => { difficultyChanged.value = false }, 3000)
     }
   } catch (err) {
+    if (err?.name === 'AbortError') {
+      // 离开页面时主动中断流，不提示错误；服务端仍会保存本轮问答
+      return
+    }
     if (err?.status === 401) {
       ElMessage.warning('登录已过期，请重新登录')
-      router.push('/login')
       return
     }
     const errorMsg = err?.message || '网络错误'
@@ -358,11 +377,21 @@ async function sendMessage() {
   } finally {
     responding.value = false
     aiMsg.status = null
+    streamAbort.value = null
     scrollToBottom()
   }
-}async function submitCode() {
+}
+
+function abortStream() {
+  if (streamAbort.value) {
+    streamAbort.value.abort()
+    streamAbort.value = null
+  }
+}
+
+async function submitCode() {
   const code = codeContent.value.trim()
-  if (!code || codeSubmitting.value || !sessionId.value) return
+  if (!code || codeSubmitting.value || !sessionId.value || interviewFinished.value || !canContinue.value) return
 
   messages.value.push({
     role: 'user',
@@ -392,6 +421,7 @@ async function sendMessage() {
 }
 
 async function finishInterview() {
+  if (!sessionId.value || interviewFinished.value || finishLoading.value || responding.value || codeSubmitting.value) return
   try {
     await ElMessageBox.confirm('确定要结束本次面试吗？结束后将无法继续对话。', '结束面试', {
       confirmButtonText: '确定结束',
@@ -448,6 +478,11 @@ function getScoreClass(score) {
 }
 
 onBeforeRouteLeave(async (to, from, next) => {
+  if (to.path === '/login') {
+    abortStream()
+    next()
+    return
+  }
   if (sessionId.value && !interviewFinished.value) {
     try {
       await ElMessageBox.confirm('面试正在进行中，确定要离开吗？离开后将自动结束本次面试。', '离开面试', {
@@ -455,11 +490,14 @@ onBeforeRouteLeave(async (to, from, next) => {
         cancelButtonText: '继续面试',
         type: 'warning'
       })
+      abortStream()
       try {
         await agentAPI.finishInterview(sessionId.value)
         interviewFinished.value = true
-      } catch {
-        // ignore finish error on leave
+      } catch (err) {
+        ElMessage.error(err?.message || '结束面试失败，请稍后重试')
+        next(false)
+        return
       }
       next()
     } catch {
@@ -473,6 +511,7 @@ onBeforeRouteLeave(async (to, from, next) => {
 onMounted(startSession)
 onBeforeUnmount(() => {
   if (difficultyTimer.value) clearTimeout(difficultyTimer.value)
+  abortStream()
 })
 </script>
 
