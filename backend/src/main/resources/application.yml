@@ -59,6 +59,8 @@ ai:
   provider: dashscope
   dashscope:
     api-key: ${DASHSCOPE_API_KEY:}
+    # 百炼 OpenAI 兼容接口地址。未配置 BAILIAN_BASE_URL 时保留旧地址，便于安全回滚。
+    base-url: ${BAILIAN_BASE_URL:https://dashscope.aliyuncs.com/compatible-mode/v1}
     model: qwen-plus
   deepseek:
     api-key: ${DEEPSEEK_API_KEY:}
@@ -67,7 +69,8 @@ ai:
 
 agent:
   enabled: true
-  base-url: https://dashscope.aliyuncs.com/compatible-mode/v1
+  # 与普通 AI 调用、Embedding 调用共用同一个可切换的百炼地址。
+  base-url: ${BAILIAN_BASE_URL:https://dashscope.aliyuncs.com/compatible-mode/v1}
   api-key: ${DASHSCOPE_API_KEY:}
   model-name: qwen-plus
   max-memory-messages: 20
