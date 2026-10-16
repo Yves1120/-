@@ -25,6 +25,9 @@ public class AiServiceImpl implements AiService {
     @Value("${ai.dashscope.api-key}")
     private String dashscopeApiKey;
 
+    @Value("${ai.dashscope.base-url}")
+    private String dashscopeBaseUrl;
+
     @Value("${ai.dashscope.model:qwen-plus}")
     private String dashscopeModel;
 
@@ -191,7 +194,7 @@ public class AiServiceImpl implements AiService {
         if ("deepseek".equalsIgnoreCase(provider)) {
             return callAiApi(deepseekBaseUrl + "/chat/completions", deepseekApiKey, deepseekModel, prompt, "DeepSeek");
         } else {
-            return callAiApi("https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions", dashscopeApiKey, dashscopeModel, prompt, "DashScope");
+            return callAiApi(dashscopeBaseUrl + "/chat/completions", dashscopeApiKey, dashscopeModel, prompt, "DashScope");
         }
     }
 
