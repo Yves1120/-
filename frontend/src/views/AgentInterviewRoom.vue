@@ -2,8 +2,13 @@
   <div class="agent-interview-room">
     <div class="chat-area">
       <div class="chat-header">
-        <span class="header-title">AI 智能面试官</span>
-        <el-tag v-if="sessionId" type="info" size="small">{{ interviewFinished ? '面试已结束' : '会话进行中' }}</el-tag>
+        <div class="header-left">
+          <div class="ai-avatar">
+            <el-icon :size="16"><ChatDotRound /></el-icon>
+          </div>
+          <span class="header-title">AI 智能面试官</span>
+        </div>
+        <el-tag v-if="sessionId" :type="interviewFinished ? 'info' : 'success'" size="small" round effect="light">{{ interviewFinished ? '面试已结束' : '会话进行中' }}</el-tag>
       </div>
 
       <el-scrollbar ref="scrollbarRef" class="chat-messages">
@@ -13,8 +18,10 @@
             :key="index"
             :class="['message-row', msg.role === 'user' ? 'message-right' : 'message-left']"
           >
+            <div v-if="msg.role === 'ai'" class="row-avatar ai-avatar">
+              <el-icon :size="14"><ChatDotRound /></el-icon>
+            </div>
             <div :class="['message-bubble', msg.role === 'user' ? 'bubble-user' : 'bubble-ai']">
-              <div v-if="msg.role === 'ai'" class="bubble-label">面试官</div>
               <div v-if="msg.role === 'user'" class="bubble-label">我</div>
               <div v-if="msg.status" class="thinking-bar">
                 <el-icon class="is-loading" style="margin-right: 6px"><Loading /></el-icon>
@@ -34,16 +41,20 @@
             </div>
           </div>
           <div v-if="loading" class="message-row message-left">
+            <div class="row-avatar ai-avatar">
+              <el-icon :size="14"><ChatDotRound /></el-icon>
+            </div>
             <div class="message-bubble bubble-ai">
-              <div class="bubble-label">面试官</div>
               <div class="typing-indicator">
                 <span></span><span></span><span></span>
               </div>
             </div>
           </div>
           <div v-if="finishLoading" class="message-row message-left">
+            <div class="row-avatar ai-avatar">
+              <el-icon :size="14"><ChatDotRound /></el-icon>
+            </div>
             <div class="message-bubble bubble-ai">
-              <div class="bubble-label">面试官</div>
               <div class="finish-tip">
                 <el-icon class="is-loading" style="margin-right: 6px"><Loading /></el-icon>
                 正在生成面试总结，请稍候...
@@ -150,6 +161,7 @@
       v-model="summaryVisible"
       title="面试总结"
       width="500px"
+      append-to-body
       :close-on-click-modal="false"
       @close="goToHistory"
     >
@@ -180,7 +192,7 @@
 import { ref, computed, onMounted, onBeforeUnmount, nextTick } from 'vue'
 import { useRouter, useRoute, onBeforeRouteLeave } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { Loading } from '@element-plus/icons-vue'
+import { Loading, ChatDotRound } from '@element-plus/icons-vue'
 import { agentAPI } from '../api'
 
 const router = useRouter()
@@ -520,36 +532,65 @@ onBeforeUnmount(() => {
   display: flex;
   height: calc(100vh - 120px);
   gap: 16px;
-  padding: 0;
+  padding: 16px;
 }
 
 .chat-area {
   flex: 7;
   display: flex;
   flex-direction: column;
-  background: #1a1a2e;
-  border-radius: 12px;
+  background: #fff;
+  border-radius: 16px;
   overflow: hidden;
+  border: 1px solid #e8eaf1;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.06);
 }
 
 .chat-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 16px 24px;
-  background: #16213e;
-  border-bottom: 1px solid #0f3460;
+  padding: 14px 24px;
+  background: rgba(255, 255, 255, 0.9);
+  border-bottom: 1px solid #eef0f6;
+}
+
+.header-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.ai-avatar {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  background: linear-gradient(135deg, #6366f1, #8b5cf6);
+  box-shadow: 0 4px 10px rgba(99, 102, 241, 0.28);
+  flex-shrink: 0;
+}
+
+.row-avatar.ai-avatar {
+  width: 32px;
+  height: 32px;
+  align-self: flex-end;
+  margin-right: 10px;
 }
 
 .header-title {
-  font-size: 18px;
+  font-size: 17px;
   font-weight: 600;
-  color: #e0e0e0;
+  color: #1e293b;
 }
 
 .chat-messages {
   flex: 1;
   overflow: hidden;
+  background: #f8f9fd;
 }
 
 .messages-container {
@@ -587,20 +628,24 @@ onBeforeUnmount(() => {
   padding: 14px 18px;
   border-radius: 16px;
   position: relative;
-  line-height: 1.6;
+  line-height: 1.65;
   word-break: break-word;
+  font-size: 14px;
 }
 
 .bubble-ai {
-  background: #0f3460;
-  color: #e0e0e0;
+  background: #fff;
+  color: #1e293b;
+  border: 1px solid #e8eaf1;
   border-bottom-left-radius: 4px;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
 }
 
 .bubble-user {
-  background: #1b5e20;
-  color: #e8f5e9;
+  background: linear-gradient(135deg, #6366f1, #8b5cf6);
+  color: #fff;
   border-bottom-right-radius: 4px;
+  box-shadow: 0 4px 12px rgba(99, 102, 241, 0.25);
 }
 
 .bubble-label {
@@ -615,7 +660,8 @@ onBeforeUnmount(() => {
 }
 
 .bubble-content :deep(pre) {
-  background: #0a0a1a;
+  background: #1e293b;
+  color: #e2e8f0;
   padding: 12px;
   border-radius: 8px;
   overflow-x: auto;
@@ -630,20 +676,19 @@ onBeforeUnmount(() => {
 .code-result {
   margin-top: 12px;
   padding: 12px;
-  background: #0a0a1a;
+  background: #1e293b;
   border-radius: 8px;
-  border: 1px solid #333;
 }
 
 .code-result-title {
   font-size: 12px;
-  color: #4fc3f7;
+  color: #7dd3fc;
   margin-bottom: 8px;
   font-weight: 600;
 }
 
 .code-result pre {
-  color: #a5d6a7;
+  color: #86efac;
   font-size: 13px;
   white-space: pre-wrap;
   word-break: break-all;
@@ -660,7 +705,7 @@ onBeforeUnmount(() => {
 .typing-indicator span {
   width: 8px;
   height: 8px;
-  background: #4fc3f7;
+  background: #8b93f8;
   border-radius: 50%;
   animation: typing 1.4s infinite ease-in-out;
 }
@@ -676,7 +721,7 @@ onBeforeUnmount(() => {
 .finish-tip {
   display: flex;
   align-items: center;
-  color: #4fc3f7;
+  color: #6366f1;
   font-size: 14px;
 }
 
@@ -695,23 +740,13 @@ onBeforeUnmount(() => {
   display: flex;
   gap: 12px;
   padding: 16px 24px;
-  background: #16213e;
-  border-top: 1px solid #0f3460;
+  background: #fff;
+  border-top: 1px solid #eef0f6;
 }
 
 .chat-input-area :deep(.el-input__wrapper) {
-  background: #1a1a2e;
-  border: 1px solid #0f3460;
-  box-shadow: none;
-  border-radius: 8px;
-}
-
-.chat-input-area :deep(.el-input__inner) {
-  color: #e0e0e0;
-}
-
-.chat-input-area :deep(.el-input__inner::placeholder) {
-  color: #666;
+  background: #f8f9fd;
+  border-radius: 10px;
 }
 
 .info-panel {
@@ -722,25 +757,35 @@ onBeforeUnmount(() => {
 }
 
 .info-card {
-  background: #1a1a2e;
-  border: 1px solid #0f3460;
-  border-radius: 12px;
+  border-radius: 16px;
 }
 
 .info-card :deep(.el-card__header) {
-  background: #16213e;
-  border-bottom: 1px solid #0f3460;
-  padding: 12px 16px;
+  padding: 14px 18px;
 }
 
 .info-card :deep(.el-card__body) {
-  padding: 16px;
+  padding: 16px 18px;
 }
 
 .info-card-title {
-  color: #e0e0e0;
+  color: #1e293b;
   font-weight: 600;
   font-size: 15px;
+  position: relative;
+  padding-left: 12px;
+}
+
+.info-card-title::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 4px;
+  height: 15px;
+  border-radius: 2px;
+  background: linear-gradient(180deg, #6366f1, #8b5cf6);
 }
 
 .info-item {
@@ -748,7 +793,7 @@ onBeforeUnmount(() => {
   justify-content: space-between;
   align-items: center;
   padding: 10px 0;
-  border-bottom: 1px solid #0f3460;
+  border-bottom: 1px dashed #eef0f6;
 }
 
 .info-item:last-child {
@@ -756,24 +801,24 @@ onBeforeUnmount(() => {
 }
 
 .info-label {
-  color: #999;
+  color: #94a3b8;
   font-size: 13px;
 }
 
 .info-value {
-  color: #e0e0e0;
+  color: #1e293b;
   font-size: 14px;
   font-weight: 500;
 }
 
 .question-count {
-  color: #4fc3f7;
+  color: #6366f1;
   font-size: 18px;
   font-weight: 700;
 }
 
 .difficulty-change-hint {
-  color: #4fc3f7;
+  color: #6366f1;
   font-size: 12px;
   margin-left: 8px;
   animation: fadeHint 3s ease forwards;
@@ -786,30 +831,20 @@ onBeforeUnmount(() => {
 }
 
 .code-card :deep(.el-textarea__inner) {
-  background: #0a0a1a;
-  border: 1px solid #0f3460;
-  color: #e0e0e0;
+  background: #1e293b;
+  border: none;
+  color: #e2e8f0;
   font-family: 'Consolas', 'Monaco', monospace;
   font-size: 13px;
-  border-radius: 8px;
+  border-radius: 10px;
 }
 
 .code-card :deep(.el-textarea__inner::placeholder) {
-  color: #555;
+  color: #64748b;
 }
 
 .code-card :deep(.el-textarea__inner:focus) {
-  border-color: #4fc3f7;
-}
-
-.code-card :deep(.el-select .el-input__wrapper) {
-  background: #1a1a2e;
-  border: 1px solid #0f3460;
-  box-shadow: none;
-}
-
-.code-card :deep(.el-select .el-input__inner) {
-  color: #e0e0e0;
+  box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.35);
 }
 
 .summary-content {
@@ -821,15 +856,15 @@ onBeforeUnmount(() => {
   justify-content: space-between;
   align-items: center;
   padding: 16px;
-  background: #f5f7fa;
-  border-radius: 8px;
+  background: linear-gradient(135deg, #eef0fe, #f5f3ff);
+  border-radius: 12px;
   margin-bottom: 16px;
 }
 
 .score-label {
   font-size: 16px;
   font-weight: 600;
-  color: #333;
+  color: #1e293b;
 }
 
 .score-value {
@@ -838,15 +873,15 @@ onBeforeUnmount(() => {
 }
 
 .score-high {
-  color: #67c23a;
+  color: #10b981;
 }
 
 .score-mid {
-  color: #e6a23c;
+  color: #f59e0b;
 }
 
 .score-low {
-  color: #f56c6c;
+  color: #ef4444;
 }
 
 .summary-section {
@@ -856,19 +891,20 @@ onBeforeUnmount(() => {
 .section-title {
   font-size: 14px;
   font-weight: 600;
-  color: #333;
+  color: #1e293b;
   margin-bottom: 8px;
 }
 
 .summary-section p {
-  color: #666;
+  color: #64748b;
   line-height: 1.6;
   font-size: 14px;
 }
+
 .thinking-bar {
   display: flex;
   align-items: center;
-  color: #4fc3f7;
+  color: #6366f1;
   font-size: 13px;
   margin-bottom: 8px;
 }
@@ -885,19 +921,19 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 6px;
   font-size: 12px;
-  background: rgba(79, 195, 247, 0.08);
+  background: rgba(99, 102, 241, 0.08);
   padding: 3px 8px;
   border-radius: 6px;
 }
 
 .tool-tag {
-  color: #4fc3f7;
+  color: #6366f1;
   font-weight: 600;
   flex-shrink: 0;
 }
 
 .tool-brief {
-  color: #888;
+  color: #94a3b8;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

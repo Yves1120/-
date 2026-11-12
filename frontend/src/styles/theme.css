@@ -1,0 +1,138 @@
+/* ============================================================
+   全局浅色清爽主题 — AI 智能面试官
+   只做视觉美化，不影响任何业务逻辑
+   ============================================================ */
+
+:root {
+  /* 主色调：清爽蓝紫 */
+  --el-color-primary: #6366f1;
+  --el-color-primary-light-3: #898cf5;
+  --el-color-primary-light-5: #a5a8f8;
+  --el-color-primary-light-7: #c2c4fa;
+  --el-color-primary-light-8: #d1d2fb;
+  --el-color-primary-light-9: #eef0fe;
+  --el-color-primary-dark-2: #4f52d1;
+
+  /* 圆角与阴影 */
+  --ic-radius: 12px;
+  --ic-radius-lg: 16px;
+  --ic-shadow-sm: 0 1px 3px rgba(15, 23, 42, 0.06);
+  --ic-shadow-md: 0 4px 16px rgba(15, 23, 42, 0.08);
+  --ic-shadow-lg: 0 12px 32px rgba(99, 102, 241, 0.12);
+
+  /* 文字与背景 */
+  --ic-text-main: #1e293b;
+  --ic-text-sub: #64748b;
+  --ic-bg-page: #f6f7fb;
+  --ic-border: #e8eaf1;
+}
+
+/* ---------- 全局字体与页面底色 ---------- */
+body {
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC',
+    'Microsoft YaHei', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  color: var(--ic-text-main);
+  background-color: var(--ic-bg-page);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* ---------- 卡片美化 ---------- */
+.el-card {
+  border-radius: var(--ic-radius-lg);
+  border: 1px solid var(--ic-border);
+  box-shadow: var(--ic-shadow-sm) !important;
+  transition: box-shadow 0.25s ease, transform 0.25s ease;
+}
+
+.el-card:hover {
+  box-shadow: var(--ic-shadow-md) !important;
+}
+
+.el-card__header {
+  border-bottom: 1px solid var(--ic-border);
+  font-weight: 600;
+}
+
+/* ---------- 按钮美化 ---------- */
+.el-button {
+  border-radius: 8px;
+  font-weight: 500;
+  transition: all 0.2s ease;
+}
+
+.el-button--primary {
+  box-shadow: 0 4px 12px rgba(99, 102, 241, 0.25);
+}
+
+.el-button--primary:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 6px 16px rgba(99, 102, 241, 0.35);
+}
+
+/* ---------- 输入框美化 ---------- */
+.el-input__wrapper,
+.el-textarea__inner {
+  border-radius: 8px;
+}
+
+/* ---------- 表格美化 ---------- */
+.el-table {
+  border-radius: var(--ic-radius);
+}
+
+.el-table th.el-table__cell {
+  background-color: #fafbfe !important;
+  color: var(--ic-text-sub);
+  font-weight: 600;
+}
+
+/* ---------- 标签美化 ---------- */
+.el-tag {
+  border-radius: 6px;
+  font-weight: 500;
+}
+
+/* ---------- 弹窗美化 ---------- */
+.el-dialog {
+  border-radius: var(--ic-radius-lg);
+}
+
+.el-message-box,
+.el-message {
+  border-radius: 10px;
+}
+
+/* ---------- 统一页面容器（供各页面复用） ---------- */
+.ic-page {
+  animation: ic-fade-up 0.45s ease both;
+}
+
+@keyframes ic-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* ---------- 滚动条美化 ---------- */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #d3d7e3;
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #b8bdd0;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}

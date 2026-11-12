@@ -4,7 +4,9 @@
       <el-col :span="8">
         <el-card shadow="hover">
           <div class="stat-card">
-            <el-icon :size="36" color="#409eff"><Odometer /></el-icon>
+            <div class="stat-icon" style="background: linear-gradient(135deg, #6366f1, #8b5cf6)">
+              <el-icon :size="20" color="#fff"><Odometer /></el-icon>
+            </div>
             <div>
               <div class="stat-value">{{ myInterviewCount }}</div>
               <div class="stat-label">面试次数</div>
@@ -15,7 +17,9 @@
       <el-col :span="8">
         <el-card shadow="hover">
           <div class="stat-card">
-            <el-icon :size="36" color="#67c23a"><Cpu /></el-icon>
+            <div class="stat-icon" style="background: linear-gradient(135deg, #10b981, #14b8a6)">
+              <el-icon :size="20" color="#fff"><Cpu /></el-icon>
+            </div>
             <div>
               <div class="stat-value">{{ mySkillCount }}</div>
               <div class="stat-label">我的Skill</div>
@@ -26,7 +30,9 @@
       <el-col :span="8">
         <el-card shadow="hover">
           <div class="stat-card">
-            <el-icon :size="36" color="#e6a23c"><Reading /></el-icon>
+            <div class="stat-icon" style="background: linear-gradient(135deg, #f59e0b, #f97316)">
+              <el-icon :size="20" color="#fff"><Reading /></el-icon>
+            </div>
             <div>
               <div class="stat-value">{{ myKnowledgeCount }}</div>
               <div class="stat-label">知识贡献</div>
@@ -36,7 +42,7 @@
       </el-col>
     </el-row>
 
-    <el-tabs v-model="activeTab" type="border-card">
+    <el-tabs v-model="activeTab" class="profile-tabs">
       <el-tab-pane label="我的Skill" name="skill">
         <div class="tab-header">
           <el-button type="primary" @click="showSkillDialog()">创建Skill</el-button>
@@ -83,25 +89,9 @@
           </el-table-column>
         </el-table>
       </el-tab-pane>
-
-      <el-tab-pane label="面试记录" name="interview">
-        <el-table :data="interviews" v-loading="interviewLoading">
-          <el-table-column prop="positionName" label="面试岗位" />
-          <el-table-column prop="difficulty" label="难度" width="80" />
-          <el-table-column prop="status" label="状态" width="100">
-            <template #default="{ row }">
-              <el-tag v-if="row.status === 'COMPLETED'" type="success">已完成</el-tag>
-              <el-tag v-else-if="row.status === 'IN_PROGRESS'" type="warning">进行中</el-tag>
-              <el-tag v-else type="info">{{ row.status }}</el-tag>
-            </template>
-          </el-table-column>
-          <el-table-column prop="totalScore" label="得分" width="80" />
-          <el-table-column prop="createTime" label="面试时间" width="160" />
-        </el-table>
-      </el-tab-pane>
     </el-tabs>
 
-    <el-dialog v-model="skillDialogVisible" :title="skillForm.id ? '编辑Skill' : '创建Skill'" width="600px">
+    <el-dialog v-model="skillDialogVisible" :title="skillForm.id ? '编辑Skill' : '创建Skill'" width="600px" append-to-body destroy-on-close>
       <el-form :model="skillForm" label-width="80px">
         <el-form-item label="名称"><el-input v-model="skillForm.name" /></el-form-item>
         <el-form-item label="分类"><el-input v-model="skillForm.category" /></el-form-item>
@@ -115,7 +105,7 @@
       </template>
     </el-dialog>
 
-    <el-dialog v-model="knowledgeDialogVisible" :title="knowledgeForm.id ? '编辑知识' : '新建知识'" width="600px">
+    <el-dialog v-model="knowledgeDialogVisible" :title="knowledgeForm.id ? '编辑知识' : '新建知识'" width="600px" append-to-body destroy-on-close>
       <el-form :model="knowledgeForm" label-width="80px">
         <el-form-item label="标题"><el-input v-model="knowledgeForm.title" /></el-form-item>
         <el-form-item label="分类"><el-input v-model="knowledgeForm.category" /></el-form-item>
@@ -160,8 +150,13 @@ const knowledgeLoading = ref(false)
 const knowledgeDialogVisible = ref(false)
 const knowledgeForm = reactive({ title: '', content: '', tags: '', category: '', position: '', difficulty: 'MEDIUM' })
 
-const interviews = ref([])
-const interviewLoading = ref(false)
+async function loadMyInterviews() {
+  // 仅取面试总次数（total），完整记录在「面试历史」页查看
+  try {
+    const res = await axios.get('/api/interview/sessions', { params: { page: 1, size: 1 } })
+    myInterviewCount.value = res.data.data?.total || 0
+  } catch {}
+}
 
 function getNextStatusLabel(status) {
   const map = { DRAFT: '提交审核', REVIEWING: '发布', PUBLISHED: '停用', DEPRECATED: '恢复草稿' }
@@ -253,15 +248,6 @@ function resetKnowledgeForm() {
   knowledgeForm.id = null; knowledgeForm.title = ''; knowledgeForm.content = ''; knowledgeForm.tags = ''; knowledgeForm.category = ''; knowledgeForm.position = ''; knowledgeForm.difficulty = 'MEDIUM'
 }
 
-async function loadMyInterviews() {
-  interviewLoading.value = true
-  try {
-    const res = await axios.get('/api/interview/sessions')
-    interviews.value = res.data.data || []
-    myInterviewCount.value = interviews.value.length
-  } catch {} finally { interviewLoading.value = false }
-}
-
 onMounted(() => {
   loadMySkills()
   loadMyKnowledge()
@@ -270,9 +256,50 @@ onMounted(() => {
 </script>
 
 <style scoped>
-.user-profile { padding: 20px; }
-.tab-header { display: flex; align-items: center; }
-.stat-card { display: flex; align-items: center; gap: 16px; }
-.stat-value { font-size: 28px; font-weight: bold; color: #303133; }
-.stat-label { font-size: 14px; color: #909399; margin-top: 4px; }
+.user-profile {
+  padding: 24px;
+  animation: ic-fade-up 0.45s ease both;
+}
+
+.tab-header {
+  display: flex;
+  align-items: center;
+}
+
+.stat-card {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.stat-icon {
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  box-shadow: 0 6px 14px rgba(99, 102, 241, 0.2);
+}
+
+.stat-value {
+  font-size: 28px;
+  font-weight: 700;
+  color: #1e293b;
+}
+
+.stat-label {
+  font-size: 13px;
+  color: #94a3b8;
+  margin-top: 4px;
+}
+
+.profile-tabs :deep(.el-tabs__item) {
+  font-size: 15px;
+}
+
+.profile-tabs :deep(.el-tabs__item.is-active) {
+  font-weight: 600;
+}
 </style>

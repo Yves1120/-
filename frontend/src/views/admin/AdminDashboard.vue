@@ -138,10 +138,10 @@ async function loadAll() {
     recentAudit.value = a.data?.records || []
 
     wikiCards.value = [
-      { label: 'Wiki 页面总数', value: wikiStats.value.totalPages, color: '#409eff', icon: Document },
-      { label: '知识链接数', value: wikiStats.value.totalLinks, color: '#67c23a', icon: Connection },
-      { label: '编译日志数', value: wikiStats.value.totalLogs, color: '#e6a23c', icon: List },
-      { label: '页面类型数', value: Object.keys(wikiStats.value.pageTypeCounts || {}).length, color: '#f56c6c', icon: DataBoard }
+      { label: 'Wiki 页面总数', value: wikiStats.value.totalPages, color: '#6366f1', icon: Document },
+      { label: '知识链接数', value: wikiStats.value.totalLinks, color: '#10b981', icon: Connection },
+      { label: '编译日志数', value: wikiStats.value.totalLogs, color: '#f59e0b', icon: List },
+      { label: '页面类型数', value: Object.keys(wikiStats.value.pageTypeCounts || {}).length, color: '#8b5cf6', icon: DataBoard }
     ]
   } catch (err) {
     loadError.value = {
@@ -158,7 +158,8 @@ onMounted(loadAll)
 
 <style scoped>
 .admin-dashboard {
-  padding: 20px;
+  padding: 24px;
+  animation: ic-fade-up 0.45s ease both;
 }
 
 .page-header {
@@ -167,12 +168,26 @@ onMounted(loadAll)
 
 .page-header h2 {
   margin: 0 0 4px;
-  color: #303133;
+  color: #1e293b;
+  position: relative;
+  padding-left: 14px;
+}
+
+.page-header h2::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 5px;
+  height: 22px;
+  border-radius: 3px;
+  background: linear-gradient(180deg, #6366f1, #8b5cf6);
 }
 
 .page-header p {
   margin: 0;
-  color: #909399;
+  color: #94a3b8;
   font-size: 13px;
 }
 
@@ -184,13 +199,13 @@ onMounted(loadAll)
 
 .stat-value {
   font-size: 28px;
-  font-weight: bold;
-  color: #303133;
+  font-weight: 700;
+  color: #1e293b;
 }
 
 .stat-label {
-  font-size: 14px;
-  color: #909399;
+  font-size: 13px;
+  color: #94a3b8;
   margin-top: 4px;
 }
 
@@ -201,7 +216,7 @@ onMounted(loadAll)
 }
 
 .empty-tip {
-  color: #909399;
+  color: #94a3b8;
   font-size: 13px;
   text-align: center;
   padding: 12px 0;

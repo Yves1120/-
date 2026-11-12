@@ -264,7 +264,8 @@ onMounted(loadSession)
 
 <style scoped>
 .interview-room {
-  padding: 20px;
+  padding: 24px;
+  animation: ic-fade-up 0.45s ease both;
 }
 
 .header-content {
@@ -276,6 +277,7 @@ onMounted(loadSession)
 .header-content h2 {
   margin: 0;
   margin-bottom: 8px;
+  color: #1e293b;
 }
 
 .card-header {
@@ -284,10 +286,19 @@ onMounted(loadSession)
   align-items: center;
 }
 
+.card-header span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+  color: #1e293b;
+}
+
 .question-content {
   min-height: 80px;
   font-size: 16px;
-  line-height: 1.6;
+  line-height: 1.7;
+  color: #334155;
 }
 
 .actions {
@@ -296,7 +307,7 @@ onMounted(loadSession)
 }
 
 .record-item {
-  border-bottom: 1px solid #eee;
+  border-bottom: 1px dashed #eef0f6;
   padding: 20px 0;
 }
 
@@ -311,11 +322,14 @@ onMounted(loadSession)
 }
 
 .q-title {
-  font-weight: bold;
+  font-weight: 600;
   font-size: 16px;
+  color: #1e293b;
 }
 
 .q-content p {
   margin: 8px 0;
+  line-height: 1.7;
+  color: #475569;
 }
 </style>

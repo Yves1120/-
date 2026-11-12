@@ -122,7 +122,8 @@ onMounted(loadDetail)
 
 <style scoped>
 .interview-detail-page {
-  padding: 20px;
+  padding: 24px;
+  animation: ic-fade-up 0.45s ease both;
 }
 
 .detail-header {
@@ -140,6 +141,7 @@ onMounted(loadDetail)
 .header-left .title {
   font-size: 18px;
   font-weight: 600;
+  color: #1e293b;
 }
 
 .header-right {
@@ -150,24 +152,27 @@ onMounted(loadDetail)
 
 .summary-section {
   margin-bottom: 24px;
-  padding: 16px;
-  background: #f0f9eb;
-  border-radius: 8px;
+  padding: 18px;
+  background: linear-gradient(135deg, #eef0fe, #f5f3ff);
+  border-radius: 12px;
 }
 
 .summary-section h3 {
   margin: 0 0 12px 0;
-  color: #67c23a;
+  color: #6366f1;
+  font-size: 15px;
 }
 
 .summary-content {
   white-space: pre-wrap;
   line-height: 1.8;
-  color: #303133;
+  color: #334155;
 }
 
 .chat-section h3 {
   margin: 0 0 16px 0;
+  color: #1e293b;
+  font-size: 15px;
 }
 
 .chat-list {
@@ -206,7 +211,7 @@ onMounted(loadDetail)
 
 .chat-name {
   font-size: 12px;
-  color: #909399;
+  color: #94a3b8;
   margin-bottom: 4px;
 }
 
@@ -219,14 +224,16 @@ onMounted(loadDetail)
 }
 
 .chat-user .chat-content {
-  background: #409eff;
+  background: linear-gradient(135deg, #6366f1, #8b5cf6);
   color: #fff;
   border-top-right-radius: 4px;
+  box-shadow: 0 4px 12px rgba(99, 102, 241, 0.25);
 }
 
 .chat-ai .chat-content {
-  background: #f4f4f5;
-  color: #303133;
+  background: #fff;
+  border: 1px solid #e8eaf1;
+  color: #334155;
   border-top-left-radius: 4px;
 }
 </style>

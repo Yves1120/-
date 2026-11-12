@@ -2,15 +2,15 @@
   <el-container class="layout-container">
     <el-aside width="200px">
       <div class="logo">
-        <el-icon><ChatDotRound /></el-icon>
+        <div class="logo-icon">
+          <el-icon :size="18"><ChatDotRound /></el-icon>
+        </div>
         <span>AI面试官</span>
       </div>
       <el-menu
         :default-active="activeMenu"
         router
-        background-color="#001529"
-        text-color="#fff"
-        active-text-color="#409eff"
+        class="side-menu"
       >
         <!-- ===== 管理员：管理后台 + 用户端 分组 ===== -->
         <template v-if="isAdmin">
@@ -101,7 +101,7 @@
     <el-container>
       <el-header>
         <div class="header-content">
-          <span class="welcome">欢迎，{{ userStore.userInfo?.nickname || userStore.userInfo?.username }}<el-tag v-if="userStore.userInfo?.role === 'ADMIN'" type="danger" size="small" style="margin-left: 8px">管理员</el-tag><el-tag v-else type="info" size="small" style="margin-left: 8px">用户</el-tag></span>
+          <span class="welcome">欢迎，{{ userStore.userInfo?.nickname || userStore.userInfo?.username }}<el-tag v-if="userStore.userInfo?.role === 'ADMIN'" type="danger" size="small" round effect="light" style="margin-left: 8px">管理员</el-tag><el-tag v-else type="info" size="small" round effect="light" style="margin-left: 8px">用户</el-tag></span>
           <!-- 管理员在管理后台与用户端之间切换，不清登录态、不重新登录 -->
           <el-button v-if="isAdmin && !isInAdminArea" type="primary" plain @click="router.push('/admin/dashboard')">返回管理后台</el-button>
           <el-button v-else-if="isAdmin" type="primary" plain @click="router.push('/dashboard')">进入用户端</el-button>
@@ -143,27 +143,87 @@ function handleLogout() {
 }
 
 .el-aside {
-  background-color: #001529;
-  color: #fff;
+  background-color: #fff;
+  border-right: 1px solid #e8eaf1;
+  display: flex;
+  flex-direction: column;
 }
 
 .logo {
-  height: 60px;
+  height: 64px;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 18px;
-  font-weight: bold;
+  font-size: 17px;
+  font-weight: 700;
+  color: #1e293b;
+  gap: 10px;
+  letter-spacing: 1px;
+  flex-shrink: 0;
+}
+
+.logo-icon {
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   color: #fff;
-  gap: 8px;
+  background: linear-gradient(135deg, #6366f1, #8b5cf6);
+  box-shadow: 0 4px 10px rgba(99, 102, 241, 0.3);
+}
+
+.side-menu {
+  border-right: none;
+  flex: 1;
+}
+
+.side-menu :deep(.el-menu-item) {
+  border-radius: 10px;
+  margin: 2px 10px;
+  height: 44px;
+  color: #475569;
+  transition: all 0.2s ease;
+}
+
+.side-menu :deep(.el-menu-item:hover) {
+  background-color: #eef0fe;
+  color: #6366f1;
+}
+
+.side-menu :deep(.el-menu-item.is-active) {
+  background: linear-gradient(135deg, #6366f1, #8b5cf6);
+  color: #fff;
+  box-shadow: 0 4px 12px rgba(99, 102, 241, 0.3);
+}
+
+.side-menu :deep(.el-sub-menu__title) {
+  border-radius: 10px;
+  margin: 2px 10px;
+  height: 44px;
+  color: #475569;
+}
+
+.side-menu :deep(.el-sub-menu__title:hover) {
+  background-color: #eef0fe;
+  color: #6366f1;
+}
+
+.side-menu :deep(.el-menu-item-group__title) {
+  color: #94a3b8;
+  font-size: 12px;
+  padding: 12px 20px 4px;
 }
 
 .el-header {
-  background-color: #fff;
+  background-color: rgba(255, 255, 255, 0.85);
+  backdrop-filter: blur(8px);
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  border-bottom: 1px solid #eee;
+  border-bottom: 1px solid #e8eaf1;
+  height: 64px;
 }
 
 .header-content {
@@ -173,17 +233,12 @@ function handleLogout() {
 }
 
 .welcome {
-  color: #333;
+  color: #334155;
+  font-weight: 500;
 }
 
 .el-main {
-  background-color: #f5f7fa;
-}
-
-/* 分组标题在深色侧边栏中的可读性 */
-.menu-group :deep(.el-menu-item-group__title) {
-  color: rgba(255, 255, 255, 0.45);
-  font-size: 12px;
-  padding: 10px 20px 4px;
+  background-color: #f6f7fb;
+  padding: 0;
 }
 </style>

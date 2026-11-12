@@ -40,7 +40,7 @@
       <el-empty v-if="!loading && resumes.length === 0" description="暂无简历，点击上传" />
     </el-card>
 
-    <el-dialog v-model="showUpload" title="上传简历" width="500px">
+    <el-dialog v-model="showUpload" title="上传简历" width="500px" append-to-body destroy-on-close>
       <el-upload
         ref="uploadRef"
         drag
@@ -63,7 +63,7 @@
       </template>
     </el-dialog>
 
-    <el-dialog v-model="showAnalysis" title="AI简历分析" width="600px">
+    <el-dialog v-model="showAnalysis" title="AI简历分析" width="600px" append-to-body>
       <template v-if="currentAnalysis">
         <div class="analysis-score">
           <span class="label">综合评分：</span>
@@ -210,7 +210,8 @@ onMounted(loadResumes)
 
 <style scoped>
 .resume-page {
-  padding: 20px;
+  padding: 24px;
+  animation: ic-fade-up 0.45s ease both;
 }
 
 .card-header {
@@ -219,17 +220,37 @@ onMounted(loadResumes)
   align-items: center;
 }
 
+.card-header span {
+  font-size: 16px;
+  font-weight: 600;
+  color: #1e293b;
+  position: relative;
+  padding-left: 12px;
+}
+
+.card-header span::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 4px;
+  height: 16px;
+  border-radius: 2px;
+  background: linear-gradient(180deg, #6366f1, #8b5cf6);
+}
+
 .analysis-score {
   text-align: center;
   margin-bottom: 20px;
-  padding: 16px;
-  background: #f5f7fa;
-  border-radius: 8px;
+  padding: 18px;
+  background: linear-gradient(135deg, #eef0fe, #f5f3ff);
+  border-radius: 12px;
 }
 
 .analysis-score .label {
   font-size: 16px;
-  color: #606266;
+  color: #334155;
   margin-right: 8px;
 }
 
@@ -240,8 +261,8 @@ onMounted(loadResumes)
 .analysis-section h4 {
   margin: 0 0 8px 0;
   padding-bottom: 6px;
-  border-bottom: 1px solid #ebeef5;
-  color: #303133;
+  border-bottom: 1px solid #eef0f6;
+  color: #1e293b;
 }
 
 .analysis-section ul {
@@ -251,13 +272,13 @@ onMounted(loadResumes)
 
 .analysis-section li {
   line-height: 1.8;
-  color: #606266;
+  color: #475569;
 }
 
 .analysis-section p {
   margin: 0;
   line-height: 1.8;
-  color: #606266;
+  color: #475569;
   white-space: pre-wrap;
 }
 </style>

@@ -1,6 +1,6 @@
 <template>
   <div class="admin-panel">
-    <el-tabs v-model="activeTab" type="border-card">
+    <el-tabs v-model="activeTab" class="admin-tabs">
       <!-- ===== 知识库管理 ===== -->
       <el-tab-pane label="知识库管理" name="knowledge">
         <div class="tab-header">
@@ -670,11 +670,22 @@ onMounted(() => {
 </script>
 
 <style scoped>
-.admin-panel { padding: 20px; }
+.admin-panel {
+  padding: 24px;
+  animation: ic-fade-up 0.45s ease both;
+}
 .tab-header { display: flex; align-items: center; }
 .wiki-stat { display: flex; align-items: center; gap: 16px; }
-.stat-value { font-size: 28px; font-weight: bold; color: #303133; }
-.stat-label { font-size: 14px; color: #909399; margin-top: 4px; }
+.stat-value { font-size: 28px; font-weight: 700; color: #1e293b; }
+.stat-label { font-size: 13px; color: #94a3b8; margin-top: 4px; }
 .type-stat { display: flex; align-items: center; gap: 12px; }
-.type-count { font-size: 18px; font-weight: bold; color: #303133; }
+.type-count { font-size: 18px; font-weight: 700; color: #1e293b; }
+
+/* 管理面板标签页轻量化 */
+.admin-panel :deep(.el-tabs__item) {
+  font-size: 15px;
+}
+.admin-panel :deep(.el-tabs__item.is-active) {
+  font-weight: 600;
+}
 </style>

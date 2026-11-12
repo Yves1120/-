@@ -129,6 +129,28 @@ onMounted(() => {
 
 <style scoped>
 .start-interview {
-  padding: 20px;
+  padding: 24px;
+  animation: ic-fade-up 0.45s ease both;
+}
+
+.start-interview :deep(.el-card) {
+  max-width: 640px;
+  margin: 24px auto;
+}
+
+.start-interview :deep(.el-card__header) {
+  text-align: center;
+  font-size: 17px;
+  font-weight: 600;
+  color: #1e293b;
+  padding: 18px;
+}
+
+.start-interview :deep(.el-card__body) {
+  padding: 32px 24px;
+}
+
+.start-interview :deep(.el-radio) {
+  margin-right: 20px;
 }
 </style>

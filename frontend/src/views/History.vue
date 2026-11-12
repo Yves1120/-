@@ -131,7 +131,35 @@ onMounted(loadSessions)
 
 <style scoped>
 .history-page {
-  padding: 20px;
+  padding: 24px;
+  animation: ic-fade-up 0.45s ease both;
+}
+
+.history-page :deep(.el-card__header) {
+  font-size: 16px;
+  font-weight: 600;
+  color: #1e293b;
+}
+
+.history-page :deep(.el-card__header span) {
+  position: relative;
+  padding-left: 12px;
+}
+
+.history-page :deep(.el-card__header span)::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 4px;
+  height: 16px;
+  border-radius: 2px;
+  background: linear-gradient(180deg, #6366f1, #8b5cf6);
+}
+
+.history-page :deep(.el-tag) {
+  border-radius: 999px;
 }
 
 .pagination-wrap {

@@ -106,6 +106,12 @@ data:
     # 必须通过环境变量 DATA_SIGNATURE_SECRET 提供（本地开发值在 application-local.yml 中）
     secret: ${DATA_SIGNATURE_SECRET}
 
+springdoc:
+  api-docs:
+    # 安全默认值：生产环境关闭 API 文档（/v3/api-docs 返回 404）；
+    # local profile 中重新开启，供开发调试使用
+    enabled: false
+
 knife4j:
   enable: true
   setting:
@@ -116,6 +122,10 @@ spring:
   config:
     activate:
       on-profile: local
+# 本地开发开启 API 文档（knife4j / doc.html）
+springdoc:
+  api-docs:
+    enabled: true
 mybatis-plus:
   configuration:
     log-impl: org.apache.ibatis.logging.stdout.StdOutImpl

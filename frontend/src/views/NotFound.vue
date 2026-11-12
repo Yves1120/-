@@ -13,17 +13,22 @@
   align-items: center;
   justify-content: center;
   height: 60vh;
+  animation: ic-fade-up 0.45s ease both;
 }
 
 .not-found h1 {
-  font-size: 72px;
-  color: #409eff;
+  font-size: 80px;
+  font-weight: 800;
+  background: linear-gradient(135deg, #6366f1, #8b5cf6);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
   margin-bottom: 8px;
 }
 
 .not-found p {
   font-size: 18px;
-  color: #999;
+  color: #94a3b8;
   margin-bottom: 24px;
 }
 </style>
