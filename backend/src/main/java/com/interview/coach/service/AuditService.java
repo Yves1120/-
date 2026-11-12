@@ -22,14 +22,7 @@ public class AuditService {
     private final AuditLogMapper auditLogMapper;
 
     @Async
-    public void logAsync(Long userId, String username, String operation, String target, String result, String clientIp) {
-        AuditLog auditLog = new AuditLog();
-        auditLog.setUserId(userId);
-        auditLog.setUsername(username);
-        auditLog.setOperation(operation);
-        auditLog.setTarget(target);
-        auditLog.setResult(result);
-        auditLog.setClientIp(clientIp);
+    public void logAsync(AuditLog auditLog) {
         auditLogMapper.insert(auditLog);
     }
 

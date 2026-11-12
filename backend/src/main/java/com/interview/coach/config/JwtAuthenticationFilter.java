@@ -3,6 +3,8 @@ package com.interview.coach.config;
 import com.interview.coach.common.UserRole;
 import com.interview.coach.entity.User;
 import com.interview.coach.mapper.UserMapper;
+import com.interview.coach.service.OnlineUserService;
+import com.interview.coach.util.IpUtil;
 import com.interview.coach.util.JwtUtil;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -30,6 +32,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     private final JwtUtil jwtUtil;
     private final UserMapper userMapper;
+    private final OnlineUserService onlineUserService;
 
     private static final String BEARER_PREFIX = "Bearer ";
     private static final long CACHE_EXPIRE_MILLIS = 5 * 60 * 1000L;
@@ -40,11 +43,15 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     private static class UserStatus {
         final Integer status;
         final String role;
+        final String username;
+        final String nickname;
         final long timestamp;
 
-        UserStatus(Integer status, String role) {
+        UserStatus(Integer status, String role, String username, String nickname) {
             this.status = status;
             this.role = role;
+            this.username = username;
+            this.nickname = nickname;
             this.timestamp = System.currentTimeMillis();
         }
 
@@ -62,6 +69,14 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             Long userId = jwtUtil.getUserIdFromToken(token);
             String cacheKey = String.valueOf(userId);
 
+            // 被管理员强制下线的用户直接拒绝
+            if (onlineUserService.isKicked(userId)) {
+                response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+                response.setContentType("application/json;charset=UTF-8");
+                response.getWriter().write("{\"code\":401,\"message\":\"登录状态已被管理员强制下线，请重新登录\"}");
+                return;
+            }
+
             UserStatus cached = userStatusCache.get(cacheKey);
             UserStatus userStatus;
 
@@ -75,7 +90,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                     response.getWriter().write("{\"code\":401,\"message\":\"用户已被禁用或不存在\"}");
                     return;
                 }
-                userStatus = new UserStatus(user.getStatus(), user.getRole());
+                userStatus = new UserStatus(user.getStatus(), user.getRole(), user.getUsername(), user.getNickname());
                 if (userStatusCache.size() < MAX_CACHE_SIZE) {
                     userStatusCache.put(cacheKey, userStatus);
                 }
@@ -99,6 +114,9 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             );
             authentication.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
             SecurityContextHolder.getContext().setAuthentication(authentication);
+
+            // 在线心跳：每个认证请求刷新在线状态
+            onlineUserService.heartbeat(userId, userStatus.username, userStatus.nickname, IpUtil.getClientIp(request));
         }
 
         filterChain.doFilter(request, response);

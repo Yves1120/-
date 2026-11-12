@@ -48,7 +48,19 @@ const routes = [
         component: () => import('@/views/InterviewDetail.vue')
       },
       {
+        // 管理员根路径重定向到管理概览，避免 /admin 死链
         path: 'admin',
+        redirect: '/admin/dashboard',
+        meta: { requiresAdmin: true }
+      },
+      {
+        path: 'admin/dashboard',
+        name: 'AdminDashboard',
+        component: () => import('@/views/admin/AdminDashboard.vue'),
+        meta: { requiresAdmin: true }
+      },
+      {
+        path: 'admin/panel',
         name: 'AdminPanel',
         component: () => import('@/views/AdminPanel.vue'),
         meta: { requiresAdmin: true }
@@ -87,7 +99,8 @@ router.beforeEach((to, from, next) => {
   if (to.path !== '/login' && !userStore.token) {
     next({ path: '/login', query: { redirect: to.fullPath } })
   } else if (to.path === '/login' && userStore.token) {
-    next('/')
+    // 已登录访问登录页时按角色回到各自首页
+    next(userStore.userInfo?.role === 'ADMIN' ? '/admin/dashboard' : '/dashboard')
   } else if (to.meta?.requiresAdmin && userStore.userInfo?.role !== 'ADMIN') {
     next('/dashboard')
   } else {

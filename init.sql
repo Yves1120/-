@@ -158,12 +158,31 @@ CREATE TABLE IF NOT EXISTS `audit_log` (
   `username` VARCHAR(50) COMMENT '用户名',
   `operation` VARCHAR(200) COMMENT '操作描述',
   `target` VARCHAR(200) COMMENT '操作目标',
-  `result` VARCHAR(20) COMMENT '结果: SUCCESS/FAILURE',
+  `result` VARCHAR(20) COMMENT '结果: SUCCESS/ERROR',
   `client_ip` VARCHAR(50) COMMENT '客户端IP',
+  `http_method` VARCHAR(10) COMMENT 'HTTP方法: GET/POST/PUT/DELETE',
+  `request_uri` VARCHAR(255) COMMENT '请求路径',
+  `elapsed_ms` INT COMMENT '请求耗时(毫秒)',
+  `request_params` VARCHAR(1000) COMMENT '请求参数JSON(敏感字段脱敏、超长截断)',
+  `detail` TEXT COMMENT '补充信息',
   `create_time` DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
   INDEX idx_user_id (`user_id`),
   INDEX idx_create_time (`create_time`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='审计日志表';
+
+-- 登录日志表
+CREATE TABLE IF NOT EXISTS `login_log` (
+  `id` BIGINT AUTO_INCREMENT PRIMARY KEY COMMENT '日志ID',
+  `user_id` BIGINT COMMENT '用户ID(用户名不存在时为空)',
+  `username` VARCHAR(50) COMMENT '尝试登录的用户名',
+  `ip` VARCHAR(64) COMMENT '客户端IP',
+  `user_agent` VARCHAR(255) COMMENT 'User-Agent',
+  `result` VARCHAR(10) COMMENT '结果: SUCCESS/FAILURE',
+  `message` VARCHAR(255) COMMENT '说明(失败原因等)',
+  `create_time` DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  INDEX idx_username (`username`),
+  INDEX idx_create_time (`create_time`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='登录日志表';
 
 -- Token使用统计表
 CREATE TABLE IF NOT EXISTS `token_usage` (

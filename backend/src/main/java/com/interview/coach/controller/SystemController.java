@@ -36,7 +36,10 @@ public class SystemController {
     public Result<Map<String, Object>> tokenStats(
             @RequestParam(defaultValue = "7") int days,
             Authentication authentication) {
-        Long userId = authentication != null ? (Long) authentication.getPrincipal() : null;
+        // Token 统计按角色区分范围：管理员查看全站，普通用户只能查看自己的
+        boolean isAdmin = authentication != null && authentication.getAuthorities().stream()
+                .anyMatch(a -> "ROLE_ADMIN".equals(a.getAuthority()));
+        Long userId = isAdmin ? null : (authentication != null ? (Long) authentication.getPrincipal() : null);
         return tokenUsageService.getUsageStats(userId, days);
     }
 

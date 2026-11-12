@@ -74,6 +74,14 @@ const registerForm = reactive({
   nickname: ''
 })
 
+// 校验登录前跳转地址：只允许站内路径，普通用户不允许跳管理页
+function safeRedirectTarget(redirect, role) {
+  if (typeof redirect !== 'string' || !redirect.startsWith('/') || redirect.startsWith('//')) return null
+  if (role === 'ADMIN') return redirect
+  const isAdminPath = redirect === '/admin' || redirect.startsWith('/admin/')
+  return isAdminPath ? null : redirect
+}
+
 async function handleLogin() {
   if (!loginForm.username || !loginForm.password) {
     ElMessage.warning('请填写完整信息')
@@ -85,8 +93,10 @@ async function handleLogin() {
     userStore.setToken(res.data.token)
     userStore.setUserInfo(res.data)
     ElMessage.success('登录成功')
-    const redirect = route.query.redirect
-    router.replace(typeof redirect === 'string' && redirect.startsWith('/') && !redirect.startsWith('//') ? redirect : '/')
+    // 身份由后端返回的 role 决定：USER -> /dashboard，ADMIN -> /admin/dashboard
+    const role = res.data.role
+    const target = safeRedirectTarget(route.query.redirect, role) || (role === 'ADMIN' ? '/admin/dashboard' : '/dashboard')
+    router.replace(target)
   } finally {
     loginLoading.value = false
   }

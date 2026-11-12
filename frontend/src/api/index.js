@@ -258,5 +258,29 @@ export const adminApi = {
   },
   rebuildWiki() {
     return aiRequest.post('/knowledge/wiki/rebuild')
+  },
+  // ===== 用户管理 =====
+  getUsers(page = 1, size = 10, keyword, role, status) {
+    return request.get('/admin/users', { params: { page, size, keyword: keyword || undefined, role: role || undefined, status: status ?? undefined } })
+  },
+  updateUserStatus(id, status) {
+    return request.put(`/admin/users/${id}/status`, { status })
+  },
+  updateUserRole(id, role) {
+    return request.put(`/admin/users/${id}/role`, { role })
+  },
+  resetUserPassword(id, password) {
+    return request.post(`/admin/users/${id}/reset-password`, password ? { password } : {})
+  },
+  // ===== 在线用户 =====
+  getOnlineUsers() {
+    return request.get('/admin/online')
+  },
+  kickOnlineUser(userId) {
+    return request.delete(`/admin/online/${userId}`)
+  },
+  // ===== 登录日志 =====
+  getLoginLogs(page = 1, size = 20, username, result) {
+    return request.get('/admin/login-logs', { params: { page, size, username: username || undefined, result: result || undefined } })
   }
 }
